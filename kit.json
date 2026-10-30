@@ -20,12 +20,7 @@
       "codex"
     ]
   },
-  "goBo": [
-    "~/.claude/commands/fp.md",
-    "~/.codex/prompts/fp.md"
-  ],
   "nhomRieng": [
-    "tin-dung",
-    "fp"
+    "tin-dung"
   ]
 }

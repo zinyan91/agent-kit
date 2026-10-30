@@ -33,16 +33,16 @@ before(() => {
 
 after(() => fs.rmSync(nha, { recursive: true, force: true }));
 
-test('cài lần đầu: nối skill, luật, hook, gỡ lệnh cũ', () => {
+test('cài lần đầu: nối skill, luật, hook; không đụng lệnh /fp của công cụ khác', () => {
   const kq = chay();
   assert.equal(kq.status, 0, kq.stderr + kq.stdout);
   assert.ok(laJunction(trongNha('.claude', 'skills', 'tin-dung')));
   assert.ok(fs.existsSync(trongNha('.claude', 'skills', 'tin-dung', 'SKILL.md')));
-  assert.ok(laJunction(trongNha('.gemini', 'config', 'skills', 'fp')));
+  assert.ok(laJunction(trongNha('.gemini', 'config', 'skills', 'writing')));
   const luatAg = trongNha('.gemini', 'config', 'rules');
   assert.ok(!laJunction(luatAg) && fs.existsSync(path.join(luatAg, '.agent-kit')));
   assert.ok(fs.existsSync(path.join(luatAg, 'JINGYUE.md')) && fs.existsSync(path.join(luatAg, '00-cach-lam-viec.md')));
-  assert.ok(!fs.existsSync(trongNha('.claude', 'commands', 'fp.md')));
+  assert.equal(fs.readFileSync(trongNha('.claude', 'commands', 'fp.md'), 'utf8'), 'cu');
   assert.match(fs.readFileSync(gitCauHinh, 'utf8'), /hooksPath = .*git-hooks/);
 });
 

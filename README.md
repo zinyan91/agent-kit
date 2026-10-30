@@ -22,7 +22,7 @@ npx -y github:zinyan91/agent-kit
 ```
 
 Lệnh này tải kit về `%USERPROFILE%\.agent-kit`, nối skill cho ba công cụ, nạp luật, đặt git hook và cài
-plugin Claude (nếu máy có lệnh `claude`). Không muốn nhóm skill riêng (`tin-dung`, `fp`):
+plugin Claude (nếu máy có lệnh `claude`). Không muốn nhóm skill riêng (`tin-dung`):
 
 ```powershell
 npx -y github:zinyan91/agent-kit --chi-chung
