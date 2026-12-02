@@ -233,7 +233,7 @@ Ví dụ thực tế: `bao-cao-no` (commit `e12c301`) và `thu-no-giai-ngan` (co
 3. **Deps**: thêm `fetchXxx?: () => Promise<...>` vào `BaoCaoToolDeps`, mặc định gọi API thật; thêm cờ `canXxx = phanMuc === 'tat-ca' || phanMuc === 'xxx'`, nạp trong `Promise.all` bọc bằng `wrap(...)`, in `Lỗi nạp <tên>: ...` khi lỗi.
 4. **Test** trong `docBaoCaoHeThong.test.ts`: formatter (trống, tổng hợp, tra từ khóa không dấu) và "phanMuc xxx chỉ nạp xxx" (mock các fetch khác bằng `vi.fn` để chắc chúng không bị gọi).
 5. **Tri thức**: cập nhật `noi-dung/trung-tam-bao-cao.md` (thêm `tuKhoa`, `nguon`; giữ ≤ 3584 byte với CRLF, rút gọn chỗ khác nếu cần). Trang mới thì thêm vào `trang` và xóa khỏi `CHUA_VIET` nếu có.
-6. **Lời dặn trong `geminiClient.ts`**: sửa mục 13 của `SYSTEM_INSTRUCTION` ("Gồm N phần dữ liệu vận hành": tăng N, kể tên phần mới, thêm từ khóa kích hoạt gọi `docTrungTamBaoCao`). Nên sửa cả chuỗi `TRANG NGƯỜI DÙNG ĐANG MỞ` cho trang báo cáo (hiện chỉ kể 4 tab, xem §10).
+6. **Lời dặn trong `geminiClient.ts`**: sửa mục 13 của `SYSTEM_INSTRUCTION` ("Gồm N phần dữ liệu vận hành": tăng N, kể tên phần mới, thêm từ khóa kích hoạt gọi `docTrungTamBaoCao`). Sửa cả chuỗi `TRANG NGƯỜI DÙNG ĐANG MỞ` cho trang báo cáo và `moTa` của `trung-tam-bao-cao.md` để cùng kể đủ các tab (xem §10).
 7. Nếu phần mới mang dữ liệu theo tài khoản/kỳ: bổ sung từ khóa vào `mentionsReports` hoặc `mentionsAccountData` (`systemContext.ts`) để câu trả lời không vào bộ nhớ dùng chung; cân nhắc `DAU_HIEU_HOI_HE_THONG` trong `traCuuHeThong.ts`.
 8. Ghi `docs/progress/YYYY-MM.md`.
 
@@ -248,7 +248,7 @@ Ví dụ thực tế: `bao-cao-no` (commit `e12c301`) và `thu-no-giai-ngan` (co
 - **Phạt 10 phút chỉ cho quá hạn chờ.** 429 không được ghi nhớ; nếu muốn né model hết hạn mức thì phải thêm logic, đừng tưởng đã có.
 - **Thêm công cụ làm chậm.** Mỗi lượt gọi công cụ gửi lại toàn bộ lời dặn và tệp; đó là lý do công cụ tri thức chỉ khai báo khi câu hỏi có dấu hiệu hỏi về hệ thống.
 - **Không nhầm Trung tâm báo cáo với BCTC doanh nghiệp.** BCTC mẫu `sample_corporate_01` từng bị bơm vào khi hỏi KQKD đơn vị; giờ trên trang báo cáo chỉ nạp BCTC khi câu hỏi nhắc rõ BCTC/B01/B02/doanh nghiệp.
-- **Chữ trong lời dặn lệch nhau.** Chú thích trang báo cáo ở `streamGeminiContent` chỉ kể 4 tab, trong khi mục 13 kể 6 phần; `moTa` của `trung-tam-bao-cao.md` cũng chỉ kể 4. Khi sửa phần báo cáo thì đồng bộ luôn.
+- **Ba chỗ kể tab phải khớp nhau:** mục 13 của `SYSTEM_INSTRUCTION`, chú thích trang báo cáo trong `streamGeminiContent` và `moTa` của `trung-tam-bao-cao.md`. Đã đồng bộ 6 tab ngày 02/12/2026; thêm tab thì sửa cả ba. Sửa `moTa` nhớ kiểm lại giới hạn 3584 byte tính theo CRLF.
 
 ## 11. Sổ tra nhanh tệp/hàm
 
