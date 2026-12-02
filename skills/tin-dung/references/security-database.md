@@ -169,7 +169,7 @@ Từ 02/11/2026 Kho lưu trữ chạy trên **My Drive của một Gmail** qua O
 
 Hệ quả vận hành: Gmail giữ kho **chỉ nên dùng để giữ kho**, vì token ghi cấp cho mọi người có module `storage` có quyền trên toàn bộ My Drive của nó.
 
-### 6c. Bảng mới từ migration 80–89
+### 6c. Bảng mới từ migration 80–90
 
 Mọi bảng dưới đây bật RLS, `REVOKE ALL ... FROM anon`, GRANT tường minh cho `authenticated`/`service_role` (xem §12). Người sửa/người nạp và thời điểm ghi do trigger phía server đóng dấu, không tin giá trị client gửi.
 
@@ -184,6 +184,8 @@ Mọi bảng dưới đây bật RLS, `REVOKE ALL ... FROM anon`, GRANT tường
 | 89 | `LoanOfficers` (mã nhân viên → họ tên cán bộ quản lý) | `can_use_report_center()` | INSERT/UPDATE/DELETE: admin |
 
 Hai migration chỉ thêm cột vào bảng đã có quyền sẵn: 81 (`SettledAt`, `ClosedAt`, `PaidRecordedAt` + trigger đóng dấu, sao lưu `LoanContracts_backup_20261110`, `CreditContracts_backup_20261110` khóa kín) và 83 (`CreditContracts."RenewsCreditContractId"`, khoá ngoại `ON DELETE SET NULL`). Nghiệp vụ hai cột này ở `credit-limit-lifecycle.md`. Các hàm trigger của 81 thu hồi `EXECUTE` từ `PUBLIC`, `anon`, `authenticated`.
+
+Migration 90 thêm `RatePrograms."VerifiedAt"`, `"VerifiedBy"` và hai trigger khóa chương trình lãi suất đã xác nhận (`rate_program_guard`, `rate_program_child_guard` trên 6 bảng con): chỉ admin bật `SourceVerified`, máy chủ đóng dấu người và lúc, không hạ cờ, không xóa, bản đã xác nhận chỉ đổi được ngày hiệu lực. Trigger bỏ qua khi `auth.uid()` NULL (migration, service role). Chi tiết ở `rate-programs.md` §4b; test PGlite `rateProgramVerifyRls.test.ts`.
 
 `02_enable_rls.sql` có sẵn khối **HOÀN TÁC KHẨN CẤP** (comment `DISABLE ROW LEVEL SECURITY` cho 6 bảng) phòng khi bật RLS mà app sập. Điều kiện tiên quyết đã ghi trong đầu file 02: **chỉ chạy sau khi frontend đã có luồng đăng nhập hoạt động** — chạy khi chưa có Auth thì `auth.uid()` = NULL nên mọi policy đều chặn, app ngừng hoạt động hoàn toàn.
 

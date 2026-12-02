@@ -12,6 +12,7 @@
 - [2. Chọn chương trình hiệu lực (`findActiveProgram`)](#2-chon-chuong-trinh-hieu-luc-findactiveprogram) ⚠️ ĐÃ ĐỔI
 - [3. Chồng lấn khoảng hiệu lực](#3-chong-lan-khoang-hieu-luc) ⚠️ ĐÃ ĐỔI
 - [4. Nhân bản chương trình (clone)](#4-nhan-ban-chuong-trinh-clone)
+- [4b. Bản nháp, xác nhận đối chiếu, nhập công văn bằng AI](#4b-ban-nhap-xac-nhan-doi-chieu-nhap-cong-van-bang-ai)
 - [5. Xóa chương trình (delete)](#5-xoa-chuong-trinh-delete) ⚠️ ĐÃ ĐỔI
 - [6. Cảnh báo chặn khi chào (`collectQuoteWarnings`)](#6-canh-bao-chan-khi-chao-collectquotewarnings)
 - [7. NULL ≠ 0](#7-null--0)
@@ -174,6 +175,41 @@ Gọi từ client qua `cloneRateProgramAPI(params)` (`rateQuoteApi.ts`) → `sup
 (`src/hooks/useRateProgramAdmin.ts`): kiểm `checkProgramPeriod` phía client trước,
 rồi gọi API, rồi `reload()`. Thông báo thành công nhắc rõ bản mới **chưa chào khách
 được** cho tới khi sửa số và được đánh dấu đã đối chiếu.
+
+---
+
+## 4b. Bản nháp, xác nhận đối chiếu, nhập công văn bằng AI
+
+Từ 03/12/2026 kỳ mới không cần viết migration nữa. Luồng:
+
+1. **Có bản nháp** bằng một trong hai đường:
+   - Màn Chào lãi suất → quản trị → nhân bản kỳ trước (§4).
+   - Trợ lý AI: admin đính kèm công văn, chọn "Nhập công văn lãi suất" (intent `rate`,
+     `attachmentIntents.ts`, chỉ hiện khi `isAdmin`). `rateProgramExtract.ts` trích số
+     (câu lệnh sinh từ `DRAFT_SECTIONS`/`PROGRAM_FIELDS`, AI trả phần trăm dạng 8.45 rồi
+     chia 100), soát lại lần hai (`checkRateExtraction`), so với kỳ trước đã xác nhận cùng
+     loại (`previousVerifiedProgram` + `diffRateProgram`). Thẻ `AiRateProgramCard` chỉ ghi khi
+     admin bấm "Ghi bản nháp" → `createDraftFromDataAPI`: clone kỳ trước rồi thay các phần AI
+     đọc được; **phần AI trả rỗng giữ nguyên dòng kỳ trước**. Chưa có kỳ trước đã xác nhận
+     cùng loại thì không ghi được (loại mới vẫn nạp bằng migration).
+2. **Sửa bản nháp:** chọn bản chưa đối chiếu → "Sửa số liệu và xác nhận"
+   (`RateProgramDraftDialog`, hook `useRateProgramDraft`). Các phần hiện theo
+   `sectionsFor(kind)`; lưu bằng `saveDraftAPI` (mỗi phần thêm dòng mới trước rồi xóa dòng
+   cũ, `SortOrder` = (i+1)*10).
+3. **Xác nhận:** bước cuối liệt kê mọi ô khác kỳ trước; phải tick "Tôi đã đối chiếu…".
+   `verifyRateProgramAPI` chỉ gửi `SourceVerified = true`. **AI không bao giờ tự xác nhận.**
+
+Khóa phía CSDL (migration **90**, trigger `rate_program_guard` và
+`rate_program_child_guard`; bỏ qua khi `auth.uid()` NULL, tức migration/service role):
+
+- INSERT luôn `SourceVerified = false`.
+- Chỉ `is_admin()` bật cờ; máy chủ ghi `VerifiedAt`, `VerifiedBy`. Không hạ cờ.
+- Bản đã xác nhận: không xóa; chỉ đổi được `EffectiveFrom`, `EffectiveTo`, `UpdatedAt`
+  (để đóng kỳ khi có kỳ mới). Muốn sửa số thì nhân bản ra bản nháp mới.
+- 6 bảng con: không thêm/sửa/xóa dòng của chương trình đã xác nhận.
+
+Thêm cột mới cho bảng con: khai trong `DRAFT_SECTIONS` (`rateProgramDraft.ts`) là hộp thoại,
+bảng khác biệt và câu lệnh AI cùng theo.
 
 ---
 
@@ -576,6 +612,7 @@ của SVG, cần nội dung hợp lệ XML, ảnh nhúng dạng data URI, và gi
   sau update: `data` rỗng nghĩa RLS chặn → ném "Chỉ admin có quyền sửa".
 - `clone_rate_program` là `SECURITY INVOKER` → RLS vẫn áp; **không** đổi sang
   `SECURITY DEFINER`.
+- Migration 90 khóa chương trình đã xác nhận ở CSDL (§4b).
 - Chốt ở client không thay được RLS/trigger: đó chỉ là lớp trải nghiệm, đường ghi
   bằng SQL phải bị chặn ở CSDL.
 
