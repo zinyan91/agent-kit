@@ -137,8 +137,10 @@ Hai bảng này **không** là OOXML — chúng dựng **tài liệu HTML tự c
 | Tờ lãi suất (`rateSheet.ts`) | A4 **dọc** | ít cột |
 | Danh sách theo dõi hạn (`dueList.ts`, `buildDueListHtml`) | A4 **ngang** | nhiều cột |
 
-**Bắt buộc `print-color-adjust: exact`** trong `<style>` cho `html, body, header, th, .meta` và hàng chẵn.
-> Vì sao: **Chrome mặc định KHÔNG in nền khi Save as PDF** — thiếu dòng này thì dải tiêu đề xanh và ô tiêu đề bảng in ra trắng, chữ trắng mất hút.
+**Bắt buộc `print-color-adjust: exact`** trong `<style>` cho mọi phần tử có nền (tờ lãi suất đặt thẳng trên `*`).
+> Vì sao: **Chrome mặc định KHÔNG in nền khi Save as PDF** — thiếu dòng này thì nền đầu bảng và dải màu in ra trắng, chữ trắng mất hút.
+
+Tờ lãi suất có quy ước trình bày riêng (đầu tờ nền trắng, lề 12mm 15mm chung cho PDF và PNG): xem `rate-programs.md` §16.
 
 `filterByDue` (`dueList.ts`): đến hạn **hôm nay** (mốc 0) tính là "sắp đến hạn", **chưa** quá hạn — khớp cách phân nhóm nợ; thiếu số ngày cũng coi là sắp đến hạn để dòng không biến mất khỏi cả hai bộ lọc.
 

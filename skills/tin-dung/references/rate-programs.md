@@ -544,9 +544,18 @@ cam kết sai.
   bị vô hiệu.
 - **Tờ chào chỉ chứa thông tin đã công bố:** lãi suất, điều kiện, phí. **Không**
   đưa COF, biên lợi nhuận, hạn mức nội bộ, hay dữ liệu khách khác.
-- **`print-color-adjust: exact`** bắt buộc cho `html, body, header, th, .meta` và
-  hàng chẵn — Chrome mặc định **không in nền** khi Save as PDF, thiếu dòng này thì
-  dải tiêu đề xanh và ô tiêu đề in ra trắng, chữ trắng mất hút.
+- **`print-color-adjust: exact`** đặt trên `*` — Chrome mặc định **không in nền**
+  khi Save as PDF, thiếu dòng này thì nền đầu bảng và đoạn nhấn vàng mất.
+- **Trình bày (12/2026, người dùng đã duyệt):** Arial 10,5pt; lề `12mm 15mm` chung
+  cho PDF và PNG (`SHEET_MARGIN_MM` ở `htmlToPng.ts` → `SHEET_PAGE_MARGIN`). Đầu
+  tờ **nền trắng**: logo, tên chương trình chữ xanh đậm `#0d3f8a` in hoa, gạch
+  chân xanh 2px kèm đoạn vàng `#f2a900` 72px (phần tử `.accent` thật — `::after`
+  định vị tuyệt đối bị mất khi dựng PNG qua `<foreignObject>`). Người dùng đã
+  thử và **bỏ** dải đầu nền xanh đậm. Bảng lưới nhạt, đầu bảng nền xanh nhạt chữ
+  xanh, không hàng sọc; ô lãi cho vay `td.rate` 14pt đậm. Số văn bản cuối tên
+  không gãy dòng (`sheetTitleHtml`). Khung `.sheet` cao 270mm (dọc) / 183mm
+  (ngang) để "Nhân viên tư vấn" nằm cuối trang; không nhập tên thì không có chân
+  trang. Không thêm dòng chữ nào ngoài dữ liệu chương trình.
 - **Bề rộng cột để trình duyệt tự chia**, đừng `table-layout: fixed`: số cột đổi
   theo từng Thông báo. Ô lãi có `white-space: nowrap` nên đã đều; phần dư dồn về
   cột điều kiện. Giới hạn thật là **số kỳ hạn** — thang 1–36 tháng (44 cột) thì
