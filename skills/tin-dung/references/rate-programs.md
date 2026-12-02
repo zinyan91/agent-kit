@@ -53,7 +53,7 @@ chuẩn — clone chép đúng 6 bảng này, và cả 6 đều `ON DELETE CASCA
 | :--- | :--- | :--- |
 | `RateProgramTiers` | Dòng lãi suất theo gói/điều kiện | `fetchRateProgramTiersAPI` |
 | `RateProgramPrepaymentFees` | Phí trả nợ trước hạn theo năm | `fetchRateProgramPrepaymentFeesAPI` |
-| `RateProgramFbeCodes` | Mã FBE / Rate ID (T24) | `fetchRateProgramFbeCodesAPI` |
+| `RateProgramFbeCodes` | Mã FBE / Rate ID (T24) | Không đọc — client đã bỏ khối "Hướng dẫn nhập liệu trên FBE" (12/2026); bảng giữ lại trong CSDL, clone vẫn chép |
 | `DepositRateAuthorities` | Mức phân quyền lãi huy động | `fetchDepositRateAuthoritiesAPI` |
 | `RateProgramFeeOptions` | Phương án phí dịch vụ (chọn 1/2) | `fetchRateProgramFeeOptionsAPI` |
 | `RateProgramConditions` | Điều kiện áp dụng (văn bản) | `fetchRateProgramConditionsAPI` |
