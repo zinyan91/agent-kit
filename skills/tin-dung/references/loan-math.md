@@ -35,7 +35,7 @@ Hệ production **không** có annuity; `calcMath` có ba phương thức (`equa
 
 > **Tổng tiền gốc các kỳ luôn bằng đúng số tiền vay**, ở MỌI phương thức trả nợ, MỌI hệ thống.
 
-Sai bất biến này là ngân hàng thu thừa hoặc thu thiếu của khách. Cơ chế bảo đảm: vòng lặp dừng khi dư nợ về 0 (`if (balance <= 0) break;`), và **kỳ cuối luôn lấy toàn bộ dư nợ còn lại** (`scheduledPrincipal = balance` khi `i === totalPeriods`). Nhờ vậy phần lẻ do làm tròn luôn dồn vào kỳ cuối, không rơi rớt. Bất biến này giữ nguyên **kể cả** khi trả trước hạn chia lại gốc/kỳ — vì kỳ cuối vẫn gánh phần dư. Đây là bài test đã bắt lỗi trừ đôi tiền trả trước hạn. Với cách bù trả trước kiểu Vietbank của `recalculateSchedules` (§7), kỳ cuối cũng có thể bị tiền trả trước bù; còn một ca biên làm Σ gốc < tiền vay, xem §7.
+Sai bất biến này là ngân hàng thu thừa hoặc thu thiếu của khách. Cơ chế bảo đảm: vòng lặp dừng khi dư nợ về 0 (`if (balance <= 0) break;`), và **kỳ cuối luôn lấy toàn bộ dư nợ còn lại** (`scheduledPrincipal = balance` khi `i === totalPeriods`). Nhờ vậy phần lẻ do làm tròn luôn dồn vào kỳ cuối, không rơi rớt. Bất biến này giữ nguyên **kể cả** khi trả trước hạn chia lại gốc/kỳ — vì kỳ cuối vẫn gánh phần dư. Đây là bài test đã bắt lỗi trừ đôi tiền trả trước hạn. Với cách bù trả trước kiểu Vietbank của `recalculateSchedules` (§7), kỳ cuối không nhận bù nên bất biến vẫn giữ.
 
 ---
 
@@ -160,7 +160,7 @@ Hệ quả cần nhớ:
 - `MonthlyPrincipalAmount` khai tay **vẫn áp dụng** sau trả trước (khác cách cũ).
 - Dư nợ giảm **đúng bằng số khách nộp**: trả trước 900tr ở kỳ có gốc thường g thì dư nợ giảm `900tr − g` so với không trả trước, vì g đã nằm trong 900tr.
 - Kỳ được bù hết có `PrincipalAmount = 0`, chỉ còn lãi. Kỳ đã đánh dấu `IsPaid` sau một lần trả trước mà không ghi `ActualPaidPrincipal` thì gốc đã thu lấy theo `PrincipalAmount` mới (có thể là 0) — dư nợ của khoản đó có thể đổi khi tính lại (ví dụ thật: `PNAT.CN.46130922/GNN-01` 411.773.000 → 477.948.300, chờ người dùng xác nhận).
-- **Bất biến §2 (Σ gốc = tiền vay) giữ khi tiền trả trước được dùng hết trước kỳ cuối.** Ngoại lệ đã kiểm bằng chạy thử: nếu sau một lần trả trước, dư nợ còn lại **nhỏ hơn** gốc/kỳ mà `prepaidCredit` vẫn còn (vd vay 120tr, 12 kỳ × 10tr, kỳ 2 trả trước 105tr → `10 · 105 · 0 · … · 0`, Σ = 115tr), mọi kỳ sau, kể cả kỳ cuối, bị bù về 0 và 5tr dư nợ thật **không xuất hiện trên lịch**. `computeOutstandingBalance` vẫn đúng 5tr (trừ theo gốc đã thu), chỉ lịch thiếu kỳ phải thu. Chưa sửa trong code; gặp ca này thì báo người dùng thay vì tin lịch.
+- **Kỳ cuối không nhận bù trả trước.** `planBalance` đã trừ tiền trả trước, nên kỳ cuối luôn thu hết phần gốc còn lại theo lịch; chỉ các kỳ trước kỳ cuối được `prepaidCredit` bù. Trước 02/12/2026 kỳ cuối cũng bị bù: vay 120tr, 12 kỳ × 10tr, kỳ 2 trả trước 105tr ra `10 · 105 · 0 · … · 0` (Σ 115tr, mất 5tr trên lịch). Nay ra `10 · 105 · 0 · … · 0 · 5` (test "trả trước gần hết khoản vay" trong `loanMath.test.ts`).
 
 ### Máy tính lịch: `prepaymentMode` (`generateSchedule`, `calcMath.buildLoanSchedule`)
 
@@ -305,4 +305,4 @@ Bảng lịch trả nợ của KUNN (`ScheduleTab.tsx`, từ 12/11/2026) có ba 
 
 3. **Fallback số ngày khác nhau.** `getDaysBetween` (production) rơi về **30** khi parse ngày lỗi và tối thiểu 1; `diffDays` (công cụ tính) rơi về **0**. Với dữ liệu ngày hợp lệ thì không ảnh hưởng, nhưng dữ liệu ngày hỏng cho ra lãi khác nhau giữa hai hệ.
 
-4. **Ca biên trả trước của `recalculateSchedules`** (§7): trả trước để lại dư nợ nhỏ hơn gốc/kỳ trong khi tiền trả trước chưa bù hết thì lịch thiếu phần dư nợ đó (Σ gốc < tiền vay). Cần người nghiệp vụ quyết kỳ nào thu phần còn lại (kỳ cuối, giống Vietbank thu khi đáo hạn?) trước khi sửa.
+4. **Ca biên trả trước của `recalculateSchedules`** (§7): đã sửa 02/12/2026. Phần dư nợ còn lại sau khi tiền trả trước bù hết các kỳ giữa được thu ở **kỳ cuối** (như khoản thu khi đáo hạn), Σ gốc lại bằng tiền vay.
