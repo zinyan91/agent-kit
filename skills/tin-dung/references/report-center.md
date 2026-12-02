@@ -1,0 +1,168 @@
+# Trung tâm báo cáo
+
+Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom sáu tab báo cáo. Tài liệu này viết từ code ngày 02/12/2026; lệch thì tin code rồi sửa ở đây.
+
+## Mục lục
+
+- [1. Sáu tab và nguồn dữ liệu](#1-sáu-tab-và-nguồn-dữ-liệu)
+- [2. Quyền và bảng CSDL](#2-quyền-và-bảng-csdl)
+- [3. Theo dõi đến hạn và Danh mục đang vay](#3-theo-dõi-đến-hạn-và-danh-mục-đang-vay)
+- [4. Báo cáo nợ (nợ nhóm)](#4-báo-cáo-nợ-nợ-nhóm)
+- [5. Thu nợ giải ngân](#5-thu-nợ-giải-ngân)
+- [6. Danh mục cán bộ quản lý](#6-danh-mục-cán-bộ-quản-lý)
+- [7. Kết quả kinh doanh (KQKD)](#7-kết-quả-kinh-doanh-kqkd)
+- [8. Bảng chung `DebtTable`, xuất Excel/PDF](#8-bảng-chung-debttable-xuất-excelpdf)
+- [9. Trợ lý AI đọc báo cáo](#9-trợ-lý-ai-đọc-báo-cáo)
+- [10. Bẫy hay gặp](#10-bẫy-hay-gặp)
+
+---
+
+## 1. Sáu tab và nguồn dữ liệu
+
+| Tab (id) | Nguồn | Logic thuần |
+| :--- | :--- | :--- |
+| Theo dõi đến hạn (`alerts`) | Dữ liệu khách hàng/khoản vay trong hệ thống | `src/lib/reports/alertData.ts`, `alertExport.ts` |
+| Danh mục đang vay (`portfolio`) | Dữ liệu hệ thống | `src/lib/reports/loanPortfolioTables.ts`, `loanPortfolioWorkbook.ts` |
+| Danh mục & tổng hợp (`summary`) | Dữ liệu hệ thống, chọn nhiều báo cáo xuất một workbook | `src/lib/reports/registry.ts` (`REPORTS`, `buildReportWorkbook`) |
+| Báo cáo nợ (`debt`) | File Excel nợ nhóm người dùng nạp, mỗi kỳ một bản | `src/lib/debtReport/*` |
+| Thu nợ giải ngân (`disbursement`) | File Excel thu nợ giải ngân nạp theo kỳ | `src/lib/disbursementReport/*` |
+| Kết quả kinh doanh (`kqkd`) | Bảng nhập tay, lưu một bản chung | `src/lib/businessResult/*` |
+
+Tab KQKD luôn được dựng (chỉ ẩn bằng `hidden`) để không mất chỗ đang sửa khi chuyển tab.
+
+## 2. Quyền và bảng CSDL
+
+| Migration | Bảng | Xem | Ghi |
+| :--- | :--- | :--- | :--- |
+| 82 `bao_cao_kqkd` | `"BusinessResultSheets"` (một dòng `Id='kqkd'`, khối JSON, `Version` khóa lạc quan), `"BusinessResultEditors"` | `has_module('tools')` | `can_edit_business_result()`: admin hoặc có tên trong `BusinessResultEditors`. Danh sách người sửa chỉ admin thêm/xóa |
+| 87 `bao_cao_no_nhom` | `"DebtGroupReports"` (PK `Period`, `Rows` jsonb, dấu người nạp) | `can_use_report_center()` | Nạp: ai xem được; xóa: người nạp hoặc admin |
+| 88 `bao_cao_thu_no_giai_ngan` | `"DisbursementReports"` (cùng khuôn với 87) | `can_use_report_center()` | Như 87 |
+| 89 `can_bo_quan_ly` | `"LoanOfficers"` (`Code` PK, `Name`) | `can_use_report_center()` | Chỉ `is_admin()` |
+
+- `can_use_report_center()` = đã đăng nhập và có module `credit` hoặc `tools`. Định nghĩa ở 87, 89 tạo lại (`CREATE OR REPLACE`) để chạy độc lập.
+- `is_admin()` = master_admin hoặc user_admin, khớp capability `user.manage` ở client.
+- Người nạp và thời điểm ghi do trigger đặt ở máy chủ, không tin giá trị client gửi.
+- Từ 30/10/2026 bảng mới trong `public` không tự có GRANT: migration phải `GRANT ... TO authenticated, service_role` và `REVOKE ALL ... FROM anon`.
+- Đọc lại dữ liệu jsonb qua `assertDebtReportRows` / `assertDisbursementRows` / `assertKqkdSheet` (`validate.ts`): sai khuôn thì ném lỗi có tên kỳ, không vẽ bừa.
+- Test RLS: `src/lib/__tests__/*Rls.test.ts` trên PGlite.
+
+## 3. Theo dõi đến hạn và Danh mục đang vay
+
+**Theo dõi đến hạn** — `ALERT_REPORTS` có bốn loại:
+
+| id | Nội dung |
+| :--- | :--- |
+| `due` | Kỳ trả nợ đến hạn |
+| `kunn` | KUNN đến hạn |
+| `credit` | HĐTD đến hạn |
+| `collateral` | Định giá lại TSBĐ |
+
+`selectAlertRows` bỏ khách hàng đã lưu trữ và KUNN đã tất toán; bộ lọc gồm "chỉ nhóm 1" (theo `kunnDebtGroup`), mốc đến hạn và ô tìm.
+
+**Danh mục đang vay** — `loanPortfolioTables.ts` dựng bốn bảng: `secured` (có TSBĐ), `matrix`, `pledge` (cầm cố sổ), `deposit`. Ba cột đầu đóng băng (`PORTFOLIO_FROZEN_COLUMNS = 3`) cả trên màn hình lẫn file Excel.
+
+## 4. Báo cáo nợ (nợ nhóm)
+
+### Đọc file — `parseWorkbook.ts`
+
+- Tìm hàng tiêu đề có cột `MA KH`; tên cột so sau khi bỏ dấu, viết hoa (`normalizeHeader`).
+- Cột: `MA KH`, `TEN KH`, `NHOM NO TU PHAN LOAI`, `NHOM NO THAM CHIEU CIC`, `TONG DU NO NOI BANG`, `TONG TLDP CU THE PHAI TRICH THANG NAY`, `TONG TLDP DA TRICH THANG TRUOC`, `HOAN BO SUNG`, `TEN TCTD CO NHOM NO CAO HON`, `KY TU PHAN LOAI NO`.
+- Bắt buộc: mã KH, tên, nhóm CIC, tổng dư nợ. Thiếu thì báo rõ tên file và tên cột.
+- Kỳ = ngày xuất hiện nhiều nhất ở cột kỳ; trống thì đoán từ tên sheet dạng `20YYMMd`; vẫn không ra thì báo lỗi. Kỳ lưu là ngày cuối tháng (ISO).
+
+### So sánh hai kỳ — `transitions.ts`
+
+- `effectiveGroup` = nhóm CIC, không có thì nhóm tự phân loại.
+- `aggregateByCustomer`: gộp theo mã KH, lấy nhóm cao nhất, cộng tiền. Bỏ khách có nhóm rỗng và dư nợ ≤ 0 (tất toán trong kỳ).
+- `compareDebtReports(prev, next)` sinh các loại chuyển:
+  - `new` / `closed`: chỉ có ở kỳ sau / kỳ trước.
+  - `worse` / `better`: nhóm CIC tăng / giảm.
+  - `cic`: nhóm tự phân loại ở kỳ sau thấp hơn nhóm hiệu lực (bị CIC kéo lên).
+- `WORSE_KINDS = [worse, cic]`, `CHANGED_KINDS = [worse, better, cic]`, các thẻ trên màn hình theo `CARD_KINDS = [worse, better, new, closed]`.
+
+### Nợ nhóm 2–5 — `groupedDebt.ts`
+
+- `listGroupedDebt(current, previous)`: khách có nhóm hiệu lực 2–5, đánh dấu `existing` / `new` so với kỳ trước và `byCic` khi nhóm do CIC kéo lên.
+- Lọc (`GROUPED_DEBT_FILTER_LABELS`): Tất cả / Nợ xấu (3–5) / Hiện hữu / Mới vào nhóm / Theo CIC.
+- `summarizeGroupedDebt` + `buildGroupedSummaryTable` ra bảng tổng hợp theo nhóm.
+
+### Tô màu ô — `debtCellTone` (`tables.ts`)
+
+| Tone | Khi nào |
+| :--- | :--- |
+| `higherGroup` | Nhóm CIC > nhóm tự phân loại, hoặc có tên TCTD nhóm cao hơn |
+| `provision` | Cột trích lập, giá trị khác 0 |
+| `addition` | Hoàn/bổ sung > 0 (phải trích thêm) |
+| `release` | Hoàn/bổ sung < 0 (được hoàn) |
+
+Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố định màu của ô.
+
+## 5. Thu nợ giải ngân
+
+### Đọc file — `disbursementReport/parseWorkbook.ts`
+
+- Nhận theo tên cột, không theo vị trí: `Mã khách hàng`, `Tên khách hàng`, `DUDAU`, `CREDIT`, `DEBIT`, `DUCUOI`, `Ngày mở`, `Ngày đáo hạn`, `Hạn mức`, `TDCN_TDDN`, `MANV_QLTK`. Thiếu `Mã khách hàng` và `DUCUOI` thì báo "không phải báo cáo thu nợ giải ngân".
+- Tên file tùy ý. **Kỳ = tháng của `Ngày mở` xuất hiện nhiều nhất trong các khoản có giải ngân (CREDIT > 0)**, lưu ngày cuối tháng. File không có khoản giải ngân nào thì báo lỗi, không lưu.
+
+### Công thức — `summary.ts`
+
+- `DUCUOI = DUDAU + CREDIT − DEBIT`. CREDIT là giải ngân, DEBIT là thu nợ.
+- `isSettled`: đầu kỳ > 0 và cuối kỳ ≤ 0.
+- `disbursementTotals`: cộng bốn số tiền; đếm khách hàng **khác nhau**, số khoản giải ngân, số khoản tất toán.
+- `fillMissingOfficers`: khoản thiếu mã cán bộ được gán theo khách hàng khi các khoản khác của khách đó trong kỳ chỉ có **đúng một** cán bộ. Có hai cán bộ trở lên thì để trống. Không hiện chú thích "(theo KH)" — người dùng đã bỏ.
+- `filterDisbursementRows(rows, { filter, query, officer, names })`:
+  - `filter`: all / disbursed / collected / settled.
+  - `query`: tìm không dấu trên mã, tên khách và tên cán bộ.
+  - `officer`: mã cán bộ; `NO_OFFICER = '(Chưa gán)'` lọc khoản không có cán bộ.
+- `summarizeByOfficer`: một dòng mỗi cán bộ, mục `(Chưa gán)` xếp cuối.
+- `buildOfficerTable(list, total, names)`: có cột "Tên cán bộ"; dòng TỔNG CỘNG lấy từ `disbursementTotals` cả kỳ, nên khách vay ở hai cán bộ chỉ đếm một lần.
+- `buildDisbursementTable`: cột cán bộ hiện tên, mã chưa có trong danh mục thì hiện mã; không cộng cột hạn mức.
+
+### Màn hình — `useDisbursementReport` + `DisbursementReportWorkspace`
+
+- Hai tab con: Danh sách và Tổng hợp. Ô chọn `OfficerSelect` ("Cán bộ quản lý") dùng chung cho cả hai, đổi ở tab này thì tab kia theo.
+- Bốn thẻ Tổng hợp (Dư nợ đầu kỳ, Giải ngân, Thu nợ, Dư nợ cuối kỳ) đổi theo cán bộ đang chọn (`cardTotals`). Thẻ không có dòng phụ, không đếm số.
+- Bấm một dòng ở bảng theo cán bộ thì mở Danh sách đã lọc theo cán bộ đó (`DebtTableView` `onRowClick`, `rowLabel` "Xem khoản vay của …").
+- Ghi chú khi xuất file có tên cán bộ đang lọc.
+
+## 6. Danh mục cán bộ quản lý
+
+- File nguồn chỉ có mã (`MANV_QLTK`), tên nằm ở bảng `"LoanOfficers"` (migration 89, nạp sẵn 10 cán bộ bằng `ON CONFLICT DO NOTHING` nên chạy lại không ghi đè tên đã sửa).
+- Mã chỉ gồm chữ và số (`^[0-9A-Za-z]+$`), tên không rỗng. Client kiểm cùng quy tắc ở `officers.ts` (`normalizeOfficerInput`, `officerInputError`).
+- API `src/lib/api/loanOfficerApi.ts`: `fetchLoanOfficersAPI` (map mã → tên), `listLoanOfficersAPI`, `addLoanOfficerAPI` (lỗi 23505 → "Mã … đã có"), `renameLoanOfficerAPI`, `deleteLoanOfficerAPI`.
+- Trang Quản trị → Cán bộ quản lý: `AdminLoanOfficersView` + `useLoanOfficerAdmin`, mục `officers` trong `adminNav.ts`, đường dẫn `/admin/officers`.
+- `officerName(code, names)`: có tên thì trả tên, không thì trả mã.
+
+## 7. Kết quả kinh doanh (KQKD)
+
+- Một bảng chung cho cả đơn vị, lưu dạng JSON; ghi kèm `Version`, lệch phiên bản thì báo người khác vừa sửa.
+- Cột (`sheet.ts`) có ba loại:
+  - `value`: số nhập tay theo kỳ.
+  - `diff`: cột bị trừ − cột trừ.
+  - `gap`: kế hoạch − thực hiện. Thực hiện của dòng lũy kế = tổng các cột kỳ; dòng thường = cột kỳ cuối (`actualOf`).
+- `roundTiny` dọn sai số dấu phẩy động trước khi hiển thị.
+- Ẩn dòng: `hiddenRowIds` — dòng con ẩn theo dòng cha. Mặc định ẩn `thuPhi`, `thuNhapLai`, `thuNhapDv` (`DEFAULT_HIDDEN_ROW_IDS`).
+- Xóa cột còn cột khác tham chiếu: `columnDependents` liệt kê để hỏi trước.
+- Xuất Excel: `businessResult/exportXlsx.ts`.
+
+## 8. Bảng chung `DebtTable`, xuất Excel/PDF
+
+- Báo cáo nợ và Thu nợ giải ngân dùng chung mô hình `DebtTable` (`debtReport/tables.ts`) và component `DebtTableView`.
+- Loại cột: index / code / text / group / money / date / count / percent. Định dạng qua `formatDebtCell`; độ rộng cột Excel theo loại (`COL_WIDTH`).
+- `totalLabelSpan` tính số cột chữ gộp cho ô "TỔNG CỘNG" để cột tiền thẳng hàng với cột Thành tiền.
+- `exportFiles.ts`: `buildDebtReportWorkbook` (mỗi phần một sheet, tên sheet theo kỳ như `Bao cao no 11-2026`) và `buildDebtReportPrintHtml` (bản in A4, TỔNG CỘNG là hàng cuối của bảng, màu ô theo tone).
+
+## 9. Trợ lý AI đọc báo cáo
+
+`src/lib/ai/tools/docBaoCaoHeThong.ts` nhận `phanMuc`: `tat-ca`, `kqkd`, `den-han`, `danh-muc`, `bao-cao-no`, `thu-no-giai-ngan`. Riêng thu nợ giải ngân có `docThuNoGiaiNgan.ts`: gọi `fillMissingOfficers` và tra tên cán bộ. Đọc danh mục cán bộ lỗi thì dùng `{}` (hiện mã), không làm hỏng cả câu trả lời.
+
+Tài liệu tri thức cho AI (`trung-tam-bao-cao.md`) giới hạn 3584 byte, tính cả khi lưu với CRLF.
+
+## 10. Bẫy hay gặp
+
+- Áp migration trên Supabase **trước** khi deploy mã.
+- Dòng TỔNG CỘNG theo cán bộ đừng cộng số khách của từng dòng: một khách có thể ở hai cán bộ. Lấy từ tổng cả kỳ.
+- Tìm theo tên trong test dễ trúng nhiều phần tử (thẻ và tiêu đề cột cùng chữ "Dư nợ đầu kỳ"): giới hạn trong vùng `role="group"` của thẻ.
+- Mock `useModules` trong test phải xuất cả `useOptionalModules`.
+- Dữ liệu mẫu trong test RLS dùng ngày cố định, không dùng `now()` tương đối.
+- File khách hàng là dữ liệu thật: không chép vào repo, xóa bản sao tạm sau khi dùng.

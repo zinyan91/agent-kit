@@ -7,7 +7,8 @@ kiểm soát và **hai điểm bẫy nghiêm trọng** đã phát hiện trong m
 vs SQL; hai cài đặt `isRevolvingCredit`).
 
 **Tệp mã liên quan:** `src/lib/creditContract.ts`, `src/lib/creditLimit.ts`,
-`src/lib/loanProductRules.ts`, `src/lib/kunnForm.ts`, `src/lib/kunnFormRules.ts`.
+`src/lib/loanProductRules.ts`, `src/lib/kunnForm.ts`, `src/lib/kunnFormRules.ts`,
+`src/lib/hdtdRenewal.ts`, `src/lib/creditCapacity.ts`.
 
 ---
 
@@ -180,13 +181,20 @@ Với mỗi HĐTD:
 | Trường | Ý nghĩa |
 | :--- | :--- |
 | `granted` | `cc.ContractAmount \|\| 0` — mức cấp của HĐTD |
-| `outstanding` | Σ dư nợ các KUNN **còn hiệu lực** (chưa tất toán), sàn 0 |
+| `outstanding` | Σ dư nợ các KUNN **đang vay**: chưa `IsSettled` **và** dư nợ > 0 (từ 10/11/2026; KUNN chưa tick tất toán nhưng đã thu đủ gốc không còn tính là đang vay), sàn 0 |
 | `disbursedCumulative` | Σ `kunnPrincipal` của **mọi** KUNN (gồm đã tất toán) |
 | `revolving` | `isRevolvingCredit(cc.LoanMethod)` — bản `loanProductRules` |
 | `headroom` | `max(0, granted − (revolving ? outstanding : disbursedCumulative))` |
 | `available` | 0 nếu hết/chưa hiệu lực/đã đóng; ngược lại = `headroom` |
-| `blockReason` | Câu giải thích vì sao không giải ngân được (đã đóng / hết hiệu lực / chưa hiệu lực / hết hạn mức) |
+| `blockReason` | Câu giải thích vì sao không giải ngân được ("HĐTD đã tất toán" / hết hiệu lực / chưa hiệu lực / "Đã dùng hết hạn mức" hoặc "Vay từng lần đã giải ngân, không giải ngân thêm") |
+| `activeKunnCount` | Số KUNN đang vay theo đúng điều kiện của `outstanding` |
 | `isEmpty` | `activeKunnCount === 0` |
+| `renewedBy` | HĐTD **chưa đóng** có `RenewsCreditContractId` trỏ HĐTD này (xem §10, "Tái tục HĐTD"); `null` nếu chưa bị tái tục |
+
+**KUNN thuộc HĐTD nào:** ưu tiên `CreditContractId`. KUNN không có `CreditContractId` (hoặc trỏ
+HĐTD không nằm trong danh sách truyền vào) thì khớp dự phòng theo **cùng `CustomerId` + số HĐTD
+gốc** (`getMasterHdtdNumber`, không phân biệt hoa thường) — trước 10/11/2026 các KUNN này bị
+bỏ sót khỏi dư nợ.
 
 `getOutstanding` mặc định là `CurrentBalance ?? LoanAmount ?? 0` — truyền hàm khác qua
 `options.getOutstanding` khi muốn dùng dư nợ tính sống. `today` (ISO) để xét hiệu lực.
@@ -195,11 +203,15 @@ Với mỗi HĐTD:
 `available` trên các summary; nếu truyền `hdtdNumber` thì lọc theo đúng HĐTD đó
 (so không phân biệt hoa thường, đã trim). `granted` cộng `contract.ContractAmount` giữa
 các summary — **an toàn** vì mỗi HĐTD chỉ có một summary (đã gom TH1 ở tầng bảng
-`CreditContracts`), không phải cộng qua từng KUNN.
+`CreditContracts`), không phải cộng qua từng KUNN. Khi cộng chung, các HĐTD có cùng
+`ApprovalCode` của **cùng khách** (TH2) chỉ tính **một lần**: lấy `ApprovalAmount` (nếu >0),
+không có thì `ContractAmount`, giá trị lớn nhất trong nhóm (`sumGrantedOfSummaries`, từ
+10/11/2026). HĐTD không có `ApprovalCode` cộng thẳng.
 
 **Hạn mức đã cấp chỉ gồm HĐTD còn dùng được** (`isCurrentGrantedLimit`, từ 09/11/2026):
 khi cộng chung (không truyền `hdtdNumber`), `granted` bỏ HĐTD **đã đóng**, HĐTD **hết hiệu
-lực đã tất toán hết KUNN**, và HĐTD **vay từng lần đã tất toán hết KUNN**. HĐTD hạn mức
+lực đã tất toán hết KUNN**, HĐTD **vay từng lần đã tất toán hết KUNN**, và (từ 11/11/2026)
+HĐTD **đã được HĐTD khác tái tục** (`renewedBy`, kể cả khi còn KUNN dư nợ). HĐTD hạn mức
 quay vòng còn hiệu lực vẫn tính dù khách đã trả hết nợ (vẫn rút tiếp được); vay từng lần đã
 ký chưa giải ngân vẫn tính. Xem riêng một HĐTD theo số thì giữ mức ghi trên hợp đồng.
 
@@ -211,6 +223,35 @@ ký chưa giải ngân vẫn tính. Xem riêng một HĐTD theo số thì giữ 
 | Hết hiệu lực, KUNN đã tất toán hết | Hết, phải tái tục | Không tính | HẾT HIỆU LỰC · CẦN TÁI TỤC / "…, cần tái tục" |
 
 Tài sản khai ở HĐTD hết hiệu lực mà còn KUNN dư nợ vẫn là đang bảo đảm (`collateralUsage.ts`).
+
+### "Đã giải ngân đủ" và KPI "Còn cấp thêm được" (từ 12/11/2026)
+
+Vay từng lần **không tuần hoàn**: trả gốc không khôi phục hạn mức (TT 39/2016 sửa đổi 06/2023),
+nên HĐTD vay từng lần đã giải ngân hết có `headroom = 0` là đúng. Nút trên thẻ KUNN
+(`KunnAccordionItem.tsx`) khi hết hạn mức ghi **"Đã giải ngân đủ"** cho vay từng lần, **"Hết
+khả dụng"** cho hạn mức quay vòng — đừng gộp hai nhãn.
+
+Câu hỏi "khách còn được cấp HĐTD mới không" trả lời bằng **khả năng bảo đảm còn trống** của
+tài sản, không phải hạn mức khả dụng. `src/lib/creditCapacity.ts`:
+
+```
+capacity  = totalUsableCapacity(TSBĐ không ở trạng thái released, today)   // Σ mức cho vay tối đa theo LTV, định giá còn hiệu lực
+used      = Σ hdtdCapacityUse(summary)
+remaining = max(0, capacity − used)
+```
+
+| HĐTD (`hdtdCapacityUse`) | Phần khả năng bảo đảm đang chiếm |
+| :--- | :--- |
+| Đã đóng (tất toán) | 0 |
+| Quay vòng, còn hiệu lực và chưa bị tái tục | Trọn `ContractAmount` (rút lại được) |
+| Quay vòng, hết hiệu lực hoặc đã bị tái tục | `outstanding` |
+| Vay từng lần, còn hiệu lực và chưa bị tái tục | `outstanding + headroom` (dư nợ + phần chưa giải ngân) |
+| Vay từng lần, hết hiệu lực hoặc đã bị tái tục | `outstanding` |
+
+Dải KPI màn HĐTD (`CreditContractKpiStrip.tsx`): thẻ "Khả năng bảo đảm" kèm dòng "đang dùng …",
+thẻ "Còn cấp thêm được" (xanh nếu còn, đỏ nếu hết) thay thẻ "Tỷ lệ bảo đảm" cũ (vốn tính từ tài
+sản đang tick và hạn mức đang gõ trong form). Cảnh báo vượt khả năng bảo đảm trong form HĐTD giữ
+nguyên. **Chưa tính** hạn mức thẻ tín dụng bảo đảm bằng cùng tài sản (màn HĐTD chưa nạp hợp đồng thẻ).
 
 ---
 
@@ -248,7 +289,7 @@ Ba trạng thái tách bạch, đừng gộp (`hdtdLifecycle` trong `creditContr
 
 | Trạng thái | Điều kiện | Nhãn |
 | :--- | :--- | :--- |
-| `closed` | `IsClosed = true` (thao tác chủ động) | ĐÃ ĐÓNG |
+| `closed` | `IsClosed = true` (thao tác chủ động) | ĐÃ TẤT TOÁN (từ 12/11/2026; hợp đồng thẻ vẫn ghi "ĐÃ ĐÓNG") |
 | `expired` | `ContractEndDate < today` | HẾT HIỆU LỰC |
 | `not_yet_effective` | `ContractStartDate > today` | CHƯA HIỆU LỰC |
 | `expiring_soon` | còn ≤ 30 ngày (`HDTD_EXPIRING_SOON_DAYS`) | SẮP HẾT HẠN |
@@ -264,6 +305,36 @@ thông báo nêu đúng khoản phải xử lý. **Lớp bảo vệ thật là t
 `CreditContracts.CustomerId` là `ON DELETE CASCADE` còn KUNN chặn bằng `RESTRICT`; lỗi
 Postgres `23503` được dịch sang tiếng Việt kèm số KUNN đang vướng, không lộ thông báo
 gốc (CONVENTIONS §10).
+
+### Ngày tất toán, ngày đóng và thời điểm thao tác (migration 81, từ 10/11/2026)
+
+Hai loại mốc tách bạch: **ngày nghiệp vụ** (`date`, lùi về quá khứ được) và **thời điểm bấm**
+(`timestamptz`, do CSDL đóng dấu, client không gửi).
+
+| Bảng | Ngày nghiệp vụ | Thời điểm thao tác | Trigger (BEFORE INSERT/UPDATE OF cờ) |
+| :--- | :--- | :--- | :--- |
+| `LoanContracts` | `SettledDate` | `SettledAt` | `trg_stamp_loan_settled`: `IsSettled` bật → `SettledAt = now()`, `SettledDate` trống thì lấy hôm nay giờ VN, **`CurrentBalance = 0`**; tắt → xoá cả hai |
+| `CreditContracts` | `ClosedDate` | `ClosedAt` | `trg_stamp_credit_contract_closed`: `IsClosed` bật → đóng dấu, `ClosedDate` trống thì hôm nay; mở lại → xoá |
+| `RepaymentSchedules` | `PaymentDate` | `PaidRecordedAt` | `trg_stamp_schedule_paid`: `IsPaid` bật → `now()`; bỏ → xoá |
+
+Trigger chạy ở **mọi đường thao tác** (ô tick form, nút thu nợ, nút tất toán, mã cũ), nên
+"hôm nay đã tất toán bao nhiêu" đối chiếu được theo `SettledAt`. Dữ liệu cũ: `*At` để trống (không
+đặt giả); `SettledDate` trống điền bằng ngày thu cuối trên lịch, `ClosedDate` trống điền bằng ngày
+tất toán KUNN muộn nhất; KUNN đã tất toán đưa `CurrentBalance` về 0 (sao lưu ở
+`*_backup_20261110`). Bảng KUNN và thẻ HĐTD hiện ngày tất toán / ngày đóng.
+
+### KUNN của HĐTD đã đóng không còn là dư nợ (từ 10/11/2026)
+
+KUNN thuộc HĐTD `IsClosed = true` mà chưa tick `IsSettled` vẫn bị loại khỏi quy mô dư nợ:
+Dashboard lọc `!c.IsSettled && !isKunnOfClosedHdtd(c, creditContracts)`, cùng điều kiện với
+`customerContext` và `useLoanPortfolioController` (màn khoản vay đếm riêng số KUNN "thuộc HĐTD đã
+đóng mà chưa tất toán" để nhắc). Các chốt đi kèm:
+
+- `saveContractAPI` chỉ gán mặc định `ContractType`/`IsSettled`/`IsRestructured` khi **tạo mới**;
+  bản vá một phần khi cập nhật không còn ghi đè `IsSettled` về `false`.
+- `usePaymentModal` / `useQuickSettle` tự đặt `IsSettled = true` khi dư nợ ≤ 0 và mọi kỳ đã thu đủ.
+- `buildKunnPayload` giữ `CurrentBalance = 0` khi `IsSettled` hoặc nhập số dư 0 (trước đó `|| loanAmount`
+  biến 0 thành số tiền vay).
 
 ---
 
@@ -323,10 +394,12 @@ hạn của KUNN chỉ tính theo lịch trả nợ và ngày đến hạn KUNN.
 HĐTD mới (**tái cấp**) để giải ngân các khoản tiếp theo, trong khi KUNN cũ vẫn nối vào
 HĐTD cũ.
 
-CSDL **không có cột liên kết tái cấp**. `findRenewingHdtd` (`hdtdExpiryAlerts.ts`) nhận
-diện ngầm: HĐTD khác của **cùng khách**, chưa đóng, đã hiệu lực và còn hạn tính tới
-hôm nay (`hdtdLifecycle` là `active` hoặc `expiring_soon`), bắt đầu sau HĐTD cũ (thiếu
-ngày bắt đầu thì so ngày hết hạn).
+Cảnh báo hết hạn trên Dashboard nhận diện tái cấp **ngầm**: `findRenewingHdtd`
+(`hdtdExpiryAlerts.ts`) tìm HĐTD khác của **cùng khách**, chưa đóng, đã hiệu lực và còn hạn
+tính tới hôm nay (`hdtdLifecycle` là `active` hoặc `expiring_soon`), bắt đầu sau HĐTD cũ (thiếu
+ngày bắt đầu thì so ngày hết hạn). Hàm này **không** đọc cột tái tục bên dưới. Từ 11/11/2026 CSDL
+có liên kết tái tục **tường minh** (`RenewsCreditContractId`), dùng cho hạn mức đã cấp — hai cơ chế
+song song, đừng nhầm.
 
 Danh sách cảnh báo "HĐTD sắp hết hạn" của Dashboard (`buildHdtdExpiryList`):
 
@@ -337,6 +410,47 @@ Danh sách cảnh báo "HĐTD sắp hết hạn" của Dashboard (`buildHdtdExpi
 - HĐTD đã được tái cấp thì bỏ khỏi danh sách; hết hạn mà chưa tái cấp thì vẫn hiện để
   nhắc tái cấp.
 - Các dòng này **không** được cộng vào ô "Quá hạn thu nợ".
+
+### Tái tục HĐTD: đánh dấu tay để không cộng dồn hạn mức (migration 83, 11–12/11/2026)
+
+HĐTD hạn mức hết hiệu lực mà còn KUNN ngắn hạn chưa đến hạn vẫn là hạn mức đã cấp (§6). Ký HĐTD
+mới để tái tục thì tổng hạn mức cấp từng cộng cả hai (dữ liệu thật: 2,45 tỷ + 2,4 tỷ = 4,85 tỷ).
+Người dùng chọn **đánh dấu tái tục bằng tay**, dư nợ cũ giữ riêng ở HĐTD cũ.
+
+- **Cột** `CreditContracts."RenewsCreditContractId"` (HĐTD mới trỏ HĐTD cũ): `integer`, khoá ngoại
+  `ON DELETE SET NULL`, CHECK `CreditContracts_renews_not_self` (không tự trỏ), index một phần.
+  Chỉ thêm cột, không đụng dữ liệu; gỡ bằng `supabase/rollbacks/83_hdtd_tai_tuc_rollback.sql`.
+- **Hiệu lực:** `summarizeCreditContracts` gán `renewedBy` = HĐTD **chưa đóng** đang tái tục nó;
+  `isCurrentGrantedLimit` bỏ HĐTD có `renewedBy` (Dashboard, màn khoản vay, ngữ cảnh khách không
+  còn cộng hạn mức cũ). Dư nợ và `available` của HĐTD cũ vẫn tính riêng, **không trừ** vào HĐTD
+  mới. HĐTD tái tục mà đã đóng thì không còn thay HĐTD cũ.
+- **Chọn HĐTD bị tái tục** (`renewalCandidates`, `src/lib/hdtdRenewal.ts`): chỉ HĐTD **bắt đầu
+  trước** ngày hiệu lực của HĐTD đang tạo/sửa — kể cả HĐTD đã tất toán; chưa nhập ngày hiệu lực thì
+  không có lựa chọn. Bỏ chính nó, HĐTD đã bị HĐTD khác (chưa đóng) tái tục, và HĐTD đang tái tục
+  chính HĐTD đang sửa. Xếp theo ngày bắt đầu giảm dần. Ô "Tái tục từ HĐTD" chỉ hiện khi có lựa chọn
+  hoặc đã có giá trị.
+- **Chốt khi lưu** (`renewalError`): chặn chọn ngược chiều (HĐTD bị tái tục mới hơn) hoặc thiếu ngày
+  hiệu lực.
+- **Danh sách HĐTD** (`hdtdListState`): `IsClosed` → `settled` ("đã tất toán"); chưa đóng mà có
+  `renewedBy` → `renewed` ("đã tái tục"); còn lại `open`. Mặc định chỉ hiện `open`; hai ô tick riêng
+  "Hiện n HĐTD đã tái tục" / "Hiện n HĐTD đã tất toán". KPI "mở" chỉ đếm HĐTD `open`.
+- **Nhãn** (`hdtdStatusLabel(lifecycle, activeKunnCount, renewed)`): HĐTD bị tái tục chưa đóng →
+  "ĐÃ TÁI TỤC · CÒN DƯ NỢ" / "ĐÃ TÁI TỤC"; nhãn này thắng nhãn hết hiệu lực.
+
+### Màn Quản lý khoản vay (từ 11/11/2026)
+
+- Danh sách GNN **mặc định chỉ hiện KUNN đang vay** (`showSettledKunn = false` trong
+  `useLoanPortfolioController`); đổi khách cũng về "Đang vay"; nút "Đang vay" đứng trước "Tất cả".
+- Ô chọn khách **luôn hiện** ở đầu màn ("KHÁCH HÀNG ĐANG XEM" + tên + CIF), bấm để đổi khách ngay
+  tại chỗ; tìm theo CIF / họ tên / số HĐTD nằm trong phần thu gọn (`CustomerSearchBar.tsx`).
+- Lỗi nạp KUNN, HĐTD hoặc lịch trả nợ **không còn thành danh sách rỗng**: `fetchContractsByCustomerAPI`,
+  `fetchCreditContractsByCustomerAPI`, `fetchRepaymentSchedulesAPI` ném lỗi kèm thông điệp server
+  ("Không nạp được danh sách KUNN: …", "… danh sách HĐTD: …", "Không nạp được lịch trả nợ: …");
+  lịch trả nợ đọc theo trang (`allPages`,
+  vượt giới hạn 1000 dòng). Bảng KUNN hiện dòng lỗi thay câu "Chưa có Giấy Nhận Nợ"; KUNN chưa nạp
+  được lịch thì tất toán nhiều khoản chặn khoản đó.
+- Quy ước đã chốt: kỳ cuối của khoản trả góp hằng tháng (kỳ cố định ngày 15) có thể **sớm hơn**
+  ngày đáo hạn KUNN 1–23 ngày; giữ nguyên, không dời về ngày đáo hạn.
 
 ---
 
@@ -414,6 +528,9 @@ khai** → khả năng trả nợ trả về 0, không suy đoán.
 | `canCloseCreditContract` | Chốt UI đóng HĐTD; trả danh sách KUNN chưa tất toán. Lớp thật là RESTRICT/trigger. |
 | `summarizeCreditContracts` | Đi từ bảng `CreditContracts`; trả cả HĐTD chưa/hết KUNN. `revolving` bản `loanProductRules`. |
 | `totalsOfCreditContracts` | Cộng granted/outstanding/available; lọc theo HĐTD nếu truyền số. |
+| `isCurrentGrantedLimit` | HĐTD còn là hạn mức đã cấp: bỏ đã đóng, đã bị tái tục, hết hiệu lực/vay từng lần đã tất toán hết KUNN. |
+| `hdtdStatusLabel` | Tách hết hiệu lực còn dư nợ / cần tái tục; HĐTD bị tái tục ghi "ĐÃ TÁI TỤC". |
+| `isKunnOfClosedHdtd` | KUNN trỏ HĐTD `IsClosed`; loại khỏi dư nợ dù chưa tick `IsSettled`. |
 | `resolveMasterHdtdNumber` | Ưu tiên `HdtdNumber` của HĐTD liên kết, mới suy từ tiền tố. |
 
 ### `creditLimit.ts`
@@ -439,3 +556,5 @@ khai** → khả năng trả nợ trả về 0, không suy đoán.
 | `checkMonthlyPrincipal` (`kunnForm.ts`) | Ba số (vay/kỳ/gốc mỗi kỳ) nhất quán trong dung sai 100k. |
 | `findRenewingHdtd` (`hdtdExpiryAlerts.ts`) | HĐTD tái cấp của cùng khách: chưa đóng, đang hiệu lực, bắt đầu sau HĐTD cũ. |
 | `buildHdtdExpiryList` (`hdtdExpiryAlerts.ts`) | Cảnh báo HĐTD sắp/đã hết hạn trên Dashboard; bỏ HĐTD đã tái cấp. |
+| `renewalCandidates` / `renewalError` / `hdtdListState` (`hdtdRenewal.ts`) | Chọn HĐTD bị tái tục (chỉ HĐTD bắt đầu trước), chốt khi lưu, phân nhóm danh sách open/renewed/settled. |
+| `customerCreditCapacity` / `hdtdCapacityUse` (`creditCapacity.ts`) | Khả năng bảo đảm của khách, phần đang dùng, phần còn cấp thêm được. |

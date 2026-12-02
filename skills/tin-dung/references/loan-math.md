@@ -9,7 +9,7 @@ Nguồn sự thật cho toàn bộ số học khoản vay: dựng dãy ngày đ�
 4. Ngày đáo hạn chốt chặn dãy kỳ
 5. Công thức tính lãi (Actual/365)
 6. Phân bổ gốc theo phương thức + làm tròn
-7. Trả trước hạn (reduce_monthly vs shorten_tenor)
+7. Trả trước hạn (KUNN thật bù kỳ kế tiếp kiểu Vietbank; máy tính lịch reduce_monthly vs shorten_tenor; tất toán)
 8. Tính lại lịch, giữ lịch sử thu nợ
 9. Trạng thái thu / dư nợ / quá hạn / phạt / nhóm nợ
 10. Đồng bộ lịch (reconcile) — không xóa trắng
@@ -35,7 +35,7 @@ Hệ production **không** có annuity; `calcMath` có ba phương thức (`equa
 
 > **Tổng tiền gốc các kỳ luôn bằng đúng số tiền vay**, ở MỌI phương thức trả nợ, MỌI hệ thống.
 
-Sai bất biến này là ngân hàng thu thừa hoặc thu thiếu của khách. Cơ chế bảo đảm: vòng lặp dừng khi dư nợ về 0 (`if (balance <= 0) break;`), và **kỳ cuối luôn lấy toàn bộ dư nợ còn lại** (`scheduledPrincipal = balance` khi `i === totalPeriods`). Nhờ vậy phần lẻ do làm tròn luôn dồn vào kỳ cuối, không rơi rớt. Bất biến này giữ nguyên **kể cả** khi trả trước hạn chia lại gốc/kỳ — vì kỳ cuối vẫn gánh phần dư. Đây là bài test đã bắt lỗi trừ đôi tiền trả trước hạn.
+Sai bất biến này là ngân hàng thu thừa hoặc thu thiếu của khách. Cơ chế bảo đảm: vòng lặp dừng khi dư nợ về 0 (`if (balance <= 0) break;`), và **kỳ cuối luôn lấy toàn bộ dư nợ còn lại** (`scheduledPrincipal = balance` khi `i === totalPeriods`). Nhờ vậy phần lẻ do làm tròn luôn dồn vào kỳ cuối, không rơi rớt. Bất biến này giữ nguyên **kể cả** khi trả trước hạn chia lại gốc/kỳ — vì kỳ cuối vẫn gánh phần dư. Đây là bài test đã bắt lỗi trừ đôi tiền trả trước hạn. Với cách bù trả trước kiểu Vietbank của `recalculateSchedules` (§7), kỳ cuối cũng có thể bị tiền trả trước bù; còn một ca biên làm Σ gốc < tiền vay, xem §7.
 
 ---
 
@@ -133,18 +133,49 @@ Phải được ghi nhận **kể cả khi kỳ đã tất toán**. `PrepaidPrin
 
 **Không trừ hai lần.** `PrincipalAmount` (gốc phải trả của kỳ) **đã bao gồm** `PrepaidPrincipalAmount`. Trong `generateSchedule`: `totalPrincipalInPeriod = min(balance, normalPrincipal + periodPrepay)`, và dư nợ trừ đúng bằng con số đó. Cộng thêm phần trả trước lần nữa là trừ đôi → ngân hàng mất gốc. Lỗi từng xảy ra: LÊ VĂN HẬU `2002/HĐTD/9665732/GNN-01` kỳ 7 và 10 trả trước 785 và 888 triệu; công thức sai biến khách **trả sớm** thành **nợ quá hạn**.
 
-Hai phương án sau khi trả trước (`prepaymentMode`):
+### KUNN thật: trả trước một phần gốc bù vào các kỳ kế tiếp, kiểu Vietbank (`recalculateSchedules`, từ 12/11/2026)
+
+Lịch KUNN thật **không** chia lại gốc sau trả trước nữa. Đối chiếu lịch sử giao dịch Vietbank của `2002/HĐTD/9665732/GNN-01` (trả trước 04/03, 04/06, 13/10/2026): sau mỗi lần trả trước, các kỳ kế tiếp **chỉ thu lãi** cho tới khi dùng hết tiền trả trước, **mức gốc mỗi kỳ giữ nguyên** (15.850.000). Cách chia đều cũ làm dư nợ hệ thống lệch ngân hàng 79.770.000.
+
+Thuật toán (chỉ khi **không** bullet; bullet giữ nguyên: gốc dồn kỳ cuối):
+
+```
+prepaidCredit = 0                                   // tiền trả trước còn chưa bù hết
+mỗi kỳ i:
+  scheduled = kỳ ân hạn ? 0
+            : kỳ cuối    ? planBalance
+            :              min(planBalance, baseMonthlyPrincipal)   // baseMonthlyPrincipal = resolveMonthlyPrincipal, KHÔNG đổi suốt lịch
+  prepaidCredit += PrepaidPrincipalAmount_i
+  covered        = min(prepaidCredit, scheduled)     // bù vào gốc chính kỳ này trước, rồi các kỳ sau
+  prepaidCredit -= covered
+  scheduled     -= covered
+  PrincipalAmount_i = min(planBalance, scheduled + PrepaidPrincipalAmount_i)
+  planBalance      -= PrincipalAmount_i
+```
+
+Ví dụ (test `loanMath.test.ts`): vay 120tr, 12 kỳ, gốc/kỳ 10tr, kỳ 3 trả trước 25tr → gốc từng kỳ `10 · 10 · 25 · 0 · 5 · 10 · 10 · 10 · 10 · 10 · 10 · 10` (Σ = 120tr). Kỳ 3: 10tr gốc thường được chính tiền trả trước bù nên `PrincipalAmount` = 25tr (đúng số khách nộp); 15tr còn lại bù trọn kỳ 4 và nửa kỳ 5. Trả trước **trong ân hạn** thì để dành, bù vào các kỳ đầu **sau** ân hạn.
+
+Hệ quả cần nhớ:
+
+- `MonthlyPrincipalAmount` khai tay **vẫn áp dụng** sau trả trước (khác cách cũ).
+- Dư nợ giảm **đúng bằng số khách nộp**: trả trước 900tr ở kỳ có gốc thường g thì dư nợ giảm `900tr − g` so với không trả trước, vì g đã nằm trong 900tr.
+- Kỳ được bù hết có `PrincipalAmount = 0`, chỉ còn lãi. Kỳ đã đánh dấu `IsPaid` sau một lần trả trước mà không ghi `ActualPaidPrincipal` thì gốc đã thu lấy theo `PrincipalAmount` mới (có thể là 0) — dư nợ của khoản đó có thể đổi khi tính lại (ví dụ thật: `PNAT.CN.46130922/GNN-01` 411.773.000 → 477.948.300, chờ người dùng xác nhận).
+- **Bất biến §2 (Σ gốc = tiền vay) giữ khi tiền trả trước được dùng hết trước kỳ cuối.** Ngoại lệ đã kiểm bằng chạy thử: nếu sau một lần trả trước, dư nợ còn lại **nhỏ hơn** gốc/kỳ mà `prepaidCredit` vẫn còn (vd vay 120tr, 12 kỳ × 10tr, kỳ 2 trả trước 105tr → `10 · 105 · 0 · … · 0`, Σ = 115tr), mọi kỳ sau, kể cả kỳ cuối, bị bù về 0 và 5tr dư nợ thật **không xuất hiện trên lịch**. `computeOutstandingBalance` vẫn đúng 5tr (trừ theo gốc đã thu), chỉ lịch thiếu kỳ phải thu. Chưa sửa trong code; gặp ca này thì báo người dùng thay vì tin lịch.
+
+### Máy tính lịch: `prepaymentMode` (`generateSchedule`, `calcMath.buildLoanSchedule`)
+
+Hai phương án sau khi trả trước, **chỉ** còn ở hàm sinh lịch mới và công cụ tính (lưu/lập lại lịch KUNN luôn gọi `generateSchedule` với trả trước 0, nên nhánh dưới không chạy với KUNN thật):
 
 | Mode | Ý nghĩa | Hành vi |
 | :--- | :--- | :--- |
 | `reduce_monthly` | Giảm gốc mỗi kỳ, giữ số kỳ | Chia lại `endingBal / remainingPeriods` cho các kỳ còn lại (chỉ khi **không** bullet) |
 | `shorten_tenor` | Giữ gốc/kỳ, rút ngắn kỳ hạn | Không chia lại; dư nợ về 0 sớm hơn → vòng lặp dừng, số kỳ thực giảm |
 
-**Chia lại phải theo số kỳ SAU ân hạn.** `recalculateSchedules` và `buildLoanSchedule` dùng divisor `totalPeriods − max(periodNum, graceMonths)` — đúng. Lỗi từng xảy ra khi dùng `tổng kỳ − kỳ hiện tại`: khoản 960 triệu / 120 kỳ, ân hạn 18 tháng ra gốc/kỳ 8,07 triệu thay vì ~9,26 triệu, kỳ cuối gánh 128,93 triệu.
+**Chia lại phải theo số kỳ SAU ân hạn.** `buildLoanSchedule` dùng divisor `tenorMonths − max(i, graceMonths)` — đúng. Lỗi từng xảy ra khi dùng `tổng kỳ − kỳ hiện tại`: khoản 960 triệu / 120 kỳ, ân hạn 18 tháng ra gốc/kỳ 8,07 triệu thay vì ~9,26 triệu, kỳ cuối gánh 128,93 triệu.
 
 Sau khi `reduce_monthly`, số `MonthlyPrincipalAmount` khai tay **không còn áp dụng** (mục đích của phương án là gốc/kỳ phải giảm); hệ thống tính lại theo bước mặc định, cố ý không suy bước từ số đã khai.
 
-> ⚠️ **Điểm mơ hồ:** trong `generateSchedule`, nhánh chia lại `reduce_monthly` dùng divisor `totalPeriods − i` — **không** cộng ân hạn như `recalculateSchedules`/`buildLoanSchedule`. Xem mục 12.
+> ⚠️ **Điểm mơ hồ:** trong `generateSchedule`, nhánh chia lại `reduce_monthly` dùng divisor `totalPeriods − i` — **không** cộng ân hạn như `buildLoanSchedule`. Xem mục 12.
 
 ### Tất toán trước hạn (từ 10/11/2026: nhiều khoản, nhiều ngày, nhiều hình thức vay)
 
@@ -155,6 +186,8 @@ Tất toán thật nằm ở màn khoản vay, tách khỏi máy tính "Phân t�
 - **Ghi** (`applyEarlySettlementAPI`): xoá kỳ tương lai, chốt kỳ tất toán, đánh dấu `IsSettled`, `SettledDate`, `CurrentBalance = 0`. Các khoản ghi **tuần tự**; khoản lỗi không làm hỏng khoản đã ghi, hộp thoại giữ khoản lỗi kèm lý do.
 - **Ngày tất toán chung** áp một ngày cho các khoản đang chọn (`applyDateToSelected`); vẫn sửa riêng từng khoản được.
 - **Ước tính trước khi có dữ liệu** (công cụ "4. Ước Tính Tất Toán Nhiều Khoản" trong tab tính toán, `settlementEstimate.ts`): nhập tay nhiều khoản (hình thức, dư nợ gốc, lãi suất, ngày giải ngân, ngày trả lãi gần nhất, ngày tất toán). Lãi dồn tích Actual/365 từ ngày trả lãi gần nhất (trống thì từ ngày giải ngân), phí cùng `suggestSettlementFee`. Không ghi gì vào CSDL.
+
+- **Xuất Excel có công thức và nạp từ khoản vay** (commit 3e9df4e): `settlementEstimateExport.ts` ghi số ngày, lãi dồn tích, phí và tổng tất toán là công thức Excel (Actual/365, `ROUND`), ngày là kiểu ngày Excel, TỔNG CỘNG dùng `SUM`. Nút nạp (`SettlementEstimateImportPanel`, `useSettlementEstimateImport`) chọn khách rồi tick KUNN chưa tất toán (bỏ KUNN của HĐTD đã đóng); dư nợ, lãi suất, mốc tính lãi lấy từ `calculateEarlySettlementQuote` (`settlementEstimateSource.ts`) để khớp tất toán thật. Đọc qua `fetchCustomerLoanSourceStrictAPI` (lịch đọc theo trang): lỗi hiện nguyên văn, không thành danh sách rỗng.
 
 ---
 
@@ -206,6 +239,8 @@ Nghĩa vụ kỳ = `PrincipalAmount + InterestAmount + OverdueInterestAmount`. `
 ### Phân rã nghĩa vụ một kỳ (`scheduleView.ts`)
 `periodObligation(s, contract, asOfDate)` là nguồn duy nhất phân rã một kỳ thành gốc / lãi / lãi phạt theo ba cột **Phải trả · Đã trả · Còn nợ** (`ObligationLine` với `unpaid = max(0, due − paid)`). `sumObligations` cộng `total.unpaid` **của từng kỳ đã kẹp sàn 0** — không lấy tổng phải trả trừ tổng đã trả (một kỳ thu vượt sẽ bù khống kỳ thiếu và giấu mất kỳ nợ). Nhờ vậy tổng chân bảng **bằng định nghĩa** là tổng các dòng. Trước đây công thức này có ba bản viết trong `.tsx` và đã trôi dạt.
 
+Bảng lịch trả nợ của KUNN (`ScheduleTab.tsx`, từ 12/11/2026) có ba cột **Gốc · Lãi · Lãi phạt** đứng ngay trước **Phải thu**; dòng tổng cộng cộng riêng từng cột bằng `sumDueParts(obligations)` (cộng `due` của gốc, lãi, lãi phạt — phần phải trả, không phải phần còn nợ).
+
 ---
 
 ## 10. Đồng bộ lịch (reconcile) — không xóa trắng
@@ -230,7 +265,7 @@ Nghĩa vụ kỳ = `PrincipalAmount + InterestAmount + OverdueInterestAmount`. `
 | `applyMaturityToDueDates` | loanMath.ts | Bỏ ngày due sau đáo hạn, nối đáo hạn vào cuối; luỹ đẳng |
 | `maturityDateOf` | loanMath.ts | Ngày đáo hạn: KunnDueDate → DisbursementDate+KunnTenor/LoanTenorMonths; KHÔNG đọc ContractEndDate |
 | `generateSchedule` | loanMath.ts | Sinh lịch mới đầy đủ (gốc, lãi, trả trước) cho KUNN |
-| `recalculateSchedules` | loanMath.ts | Tính lại gốc/lãi giữ lịch sử kỳ đã thu; hai dư nợ plan/actual |
+| `recalculateSchedules` | loanMath.ts | Tính lại gốc/lãi giữ lịch sử kỳ đã thu; hai dư nợ plan/actual; trả trước bù vào kỳ đó và các kỳ kế tiếp, gốc/kỳ giữ nguyên (§7) |
 | `redateSchedules` | loanMath.ts | Chỉ đổi DueDate kỳ chưa thu, giữ nguyên số kỳ và cột khác |
 | `roundPrincipalCore` | loanMath.ts | Làm tròn LÊN theo bước (mặc định 10.000đ) |
 | `resolveMonthlyPrincipal` / `monthlyPrincipalQuotient` / `kunnPrincipal` | loanMath.ts | Gốc/kỳ khai tay hoặc thương số làm tròn (chia số kỳ sau ân hạn) |
@@ -243,6 +278,7 @@ Nghĩa vụ kỳ = `PrincipalAmount + InterestAmount + OverdueInterestAmount`. `
 | `getDaysBetween` / `addMonthsToDate` / `addDaysToDate` / `parseDateParts` | loanMath.ts | Số học ngày (min 1 ngày, EDATE kẹp cuối tháng) |
 | `canQuickSettle` / `markSchedulePaidOnTime` | loanMath.ts | Đóng nhanh kỳ đúng hạn |
 | `periodObligation` / `sumObligations` / `resolvePenaltyDue` | scheduleView.ts | Phân rã nghĩa vụ một kỳ + tổng cột (Phải/Đã/Còn) |
+| `sumDueParts` | scheduleView.ts | Tổng phải trả riêng gốc / lãi / lãi phạt cho dòng tổng của lịch KUNN |
 | `reconcileScheduleRows` / `scheduleRowsForContract` / `hasPaymentRecord` | scheduleSync.ts | Đồng bộ lịch giữ lịch sử thu nợ |
 | `buildLoanSchedule` / `scheduleDueDate` | calcMath.ts | Lịch mô phỏng cho công cụ tính (có annuity, có kéo kỳ cuối) |
 | `annuityInstallment` / `emiFactor` / `emiMonthlyPayment` / `pvAnnuityFactor` | calcMath.ts | Số học niên kim (EMI); annuity làm tròn bước 1.000 |
@@ -260,13 +296,13 @@ Nghĩa vụ kỳ = `PrincipalAmount + InterestAmount + OverdueInterestAmount`. `
 2. **`redateSchedules` với kỳ đã thu.** Sổ tra cứu cũ (dòng 1001) ghi "hiện vẫn ghi đè ngày của kỳ đã thu — chờ quyết định". Code hiện tại **không** ghi đè: `s.IsPaid ? {...s} : {...s, DueDate: ...}` — kỳ `IsPaid` giữ nguyên toàn bộ. Đã khớp với chủ trương "không ghi đè kỳ đã thu".
 
 ### Điểm còn mơ hồ (cần người nghiệp vụ quyết)
-1. **`generateSchedule` chia lại `reduce_monthly` không cộng ân hạn.** Ba nơi chia lại gốc sau trả trước dùng divisor khác nhau:
-   - `recalculateSchedules` (dòng ~496): `totalPeriods − max(periodNum, graceMonths)` — cộng ân hạn (đúng theo §7).
+1. **`generateSchedule` chia lại `reduce_monthly` không cộng ân hạn.** Hai nơi còn chia lại gốc sau trả trước dùng divisor khác nhau (`recalculateSchedules` từ 12/11/2026 không chia lại nữa, xem §7):
    - `buildLoanSchedule` (dòng ~230): `tenorMonths − max(i, graceMonths)` — cộng ân hạn (đúng).
    - `generateSchedule` (dòng ~266): `totalPeriods − i` — **không** cộng ân hạn.
 
-   Nếu khách trả trước **trong** thời gian ân hạn gốc rồi chọn `reduce_monthly`, `generateSchedule` sẽ chia dư nợ mới cho cả các kỳ ân hạn còn lại → gốc/kỳ tính hụt, phần thiếu dồn vào kỳ cuối. Đây đúng loại lỗi mà CONVENTIONS §"Trả trước hạn" (dòng 312) cảnh báo, nhưng chỉ mới sửa ở `recalculateSchedules`/`buildLoanSchedule`. Bất biến §2 vẫn giữ (kỳ cuối gánh dư), nên sai lệch là ở **phân bổ**, không ở tổng. Cần xác nhận đây là ca thật (trả trước khi đang ân hạn) trước khi coi là bug phải sửa.
-
+   Nếu khách trả trước **trong** thời gian ân hạn gốc rồi chọn `reduce_monthly`, `generateSchedule` sẽ chia dư nợ mới cho cả các kỳ ân hạn còn lại → gốc/kỳ tính hụt, phần thiếu dồn vào kỳ cuối. Bất biến §2 vẫn giữ (kỳ cuối gánh dư), nên sai lệch là ở **phân bổ**, không ở tổng. Hiện mọi nơi gọi `generateSchedule` (lưu và lập lại lịch KUNN trong `useLoanPortfolioController`) đều truyền trả trước 0, nên nhánh này không chạy với dữ liệu thật; chỉ cần sửa nếu sau này có nơi gọi kèm trả trước.
 2. **Chốt chặn đáo hạn khác nhau giữa hai hệ thống.** `loanMath` áp `applyMaturityToDueDates` (bỏ ngày sau đáo hạn + nối đáo hạn, luỹ đẳng, **không** kéo kỳ cuối). `calcMath.scheduleDueDate` **có** kéo kỳ cuối về đáo hạn (nhánh `period === tenorMonths`). Khác biệt là cố ý (công cụ tính là minh hoạ), nhưng khi đối chiếu số giữa màn hình mô phỏng và lịch KUNN thật, kỳ cuối có thể lệch — cần nhớ để không "sửa" nhầm một trong hai.
 
 3. **Fallback số ngày khác nhau.** `getDaysBetween` (production) rơi về **30** khi parse ngày lỗi và tối thiểu 1; `diffDays` (công cụ tính) rơi về **0**. Với dữ liệu ngày hợp lệ thì không ảnh hưởng, nhưng dữ liệu ngày hỏng cho ra lãi khác nhau giữa hai hệ.
+
+4. **Ca biên trả trước của `recalculateSchedules`** (§7): trả trước để lại dư nợ nhỏ hơn gốc/kỳ trong khi tiền trả trước chưa bù hết thì lịch thiếu phần dư nợ đó (Σ gốc < tiền vay). Cần người nghiệp vụ quyết kỳ nào thu phần còn lại (kỳ cuối, giống Vietbank thu khi đáo hạn?) trước khi sửa.

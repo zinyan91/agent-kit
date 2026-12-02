@@ -33,6 +33,9 @@ SKILL.md giữ phần cốt lõi luôn cần. Chi tiết đầy đủ từng ngh
 | Xuất `.docx`/`.xlsx`/`.pptx` thật, in qua iframe, đọc số thành chữ, xuất lịch kèm công thức | `references/export-documents.md` |
 | Lớp token Sáng/Tối, định dạng số/tiền, i18n, định tuyến, **backdrop-blur bị vô hiệu**, de-nesting, Logo | `references/ui-conventions.md` |
 | Kho hàng, bảng kê mua bán, hóa đơn bán lẻ (phân hệ phụ trợ, không phải lõi tín dụng) | `references/retail-inventory.md` |
+| Trung tâm báo cáo: đến hạn, danh mục đang vay, **báo cáo nợ nhóm (nạp file, chuyển nhóm, nhóm 2–5)**, **thu nợ giải ngân + cán bộ quản lý**, KQKD | `references/report-center.md` |
+| Nhóm & thành viên (lịch sử, Leader), đọc dữ liệu theo nhóm, kỳ KPI, chỉ tiêu, nạp số liệu KPI, đóng/mở kỳ, Dự báo KPI, KPI theo đợt | `references/team-kpi.md` |
+| Trợ lý AI: công cụ đọc dữ liệu, tài liệu tri thức, giới hạn kích thước | `references/ai-assistant.md` |
 
 ---
 
@@ -57,7 +60,8 @@ Tạo `.env` từ `.env.example` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`)
 npm install
 npm run dev        # Máy chủ phát triển Vite
 npm run build      # Kiểm tra kiểu TypeScript + đóng gói
-npm test           # Toàn bộ test tự động (Vitest)
+npx vitest related <tệp đã sửa> --run   # Test của phần vừa sửa và phần phụ thuộc
+npm test           # Toàn bộ test (chỉ khi sửa thứ dùng chung rộng hoặc được yêu cầu)
 npm run lint       # Kiểm tra mã nguồn (Oxlint / ESLint)
 ```
 
@@ -183,7 +187,7 @@ Phê duyệt HMTD  →  Hợp đồng tín dụng (HĐTD)  →  Giấy nhận n�
 1. Đọc SKILL.md này + đúng file `references/` cho mảng đang làm.
 2. **Viết test trước** (Red-Green-Refactor), đặc biệt kiểm bất biến `Σ(gốc) = Tiền vay`.
 3. Cài logic tại `src/lib/` (hàm thuần), không nhúng phép tính vào `.tsx`.
-4. `npm test && npm run build`.
+4. Test đúng phạm vi: `npx vitest related <tệp đã sửa> --run` (hoặc `npx vitest run --changed`), rồi `npm run build`. Chạy toàn bộ `npm test` chỉ khi sửa thứ dùng chung rộng (kiểu chung, cấu hình, tiện ích lõi, migration) hoặc người dùng yêu cầu.
 5. Nếu đổi CSDL: tạo migration trong `supabase/migrations/`, **áp migration trên Supabase TRƯỚC khi deploy code**.
 6. Kiểm chứng thực tế: file xuất, giao diện, phản hồi CSDL.
-7. Ghi một mục vào `docs/progress/YYYY-MM.md` theo khuôn tại `docs/progress/README.md` (`PROGRESS.md` cũ đã đóng băng, chỉ tra cứu); nếu quy tắc nghiệp vụ thay đổi, **cập nhật lại file `references/` tương ứng ở CẢ HAI cây** `.agents/` và `.claude/` để tài liệu không trôi khỏi code.
+7. Ghi một mục vào `docs/progress/YYYY-MM.md` theo khuôn tại `docs/progress/README.md` (`PROGRESS.md` cũ đã đóng băng, chỉ tra cứu); nếu quy tắc nghiệp vụ thay đổi, **cập nhật file `references/` tương ứng trong repo `D:/agent-kit`** (skill chỉ còn một bản ở đó) rồi commit ở đó, để tài liệu không trôi khỏi code.

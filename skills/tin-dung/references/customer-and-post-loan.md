@@ -102,6 +102,8 @@ Hàm chính:
 
 **Cảnh báo sau tất toán:** `selectAlertRows` (nguồn chung Tổng quan và báo cáo Excel/PDF) chỉ báo hết hạn KUNN/HĐTD/định giá cho khoản `!IsSettled` có `outstandingOf(contract, paidPrincipalMap[id]) > 0`. Thu đủ gốc nhưng cờ tất toán chưa cập nhật vẫn ngừng nhắc hết hạn. Tài sản dùng chung còn bảo đảm khoản khác có dư nợ vẫn được nhắc; kỳ due chưa thu vẫn giữ để không mất nhắc lãi. `ArchivedAt` không dùng để che cảnh báo khoản còn nợ. Không thay công thức dư nợ hoặc xoá hồ sơ lịch sử.
 
+**Hồ sơ đã lưu trữ không hiện ở các tab nghiệp vụ** (commit c5123ce). `fetchCustomersAPI` nhận `includeArchived`; khác `true` thì bỏ khách đã lưu trữ (`isCustomerArchived`). Các controller HĐTD, KUNN, thẻ, TSBĐ, sổ, kiểm soát sau vay, Tổng quan và Trung tâm báo cáo lọc theo `filterActiveCustomers` / `archivedCustomerIdSet`. Chỉ danh sách khách hàng (bộ lọc Đã lưu trữ) và tra URL hồ sơ mới đọc cả khách đã lưu trữ.
+
 ---
 
 ## 4. Xoá hồ sơ khách hàng

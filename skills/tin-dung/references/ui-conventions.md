@@ -14,6 +14,7 @@ Nguồn sự thật là **CODE**. Tài liệu này gấp lại các mục liên 
 - [8. De-nesting: một lớp card ngoài cùng](#8-de-nesting-một-lớp-card-ngoài-cùng)
 - [9. Logo dùng chung](#9-logo-dùng-chung)
 - [10. Quy tắc hình thức dùng chung](#10-quy-tắc-hình-thức-dùng-chung)
+- [10b. Khung ứng dụng: sidebar, Header và Quản trị](#10b-khung-ứng-dụng-sidebar-header-và-quản-trị)
 - [11. Tách vai trò thư mục `src/`](#11-tách-vai-trò-thư-mục-src)
 - [12. Lệnh vận hành](#12-lệnh-vận-hành)
 - [13. Lệch với tài liệu cũ](#13-lệch-với-tài-liệu-cũ)
@@ -61,6 +62,7 @@ Vì `:root` trần = Tối, giao diện **mặc định là Tối**; class `.lig
 - Tiêu đề panel **không** được tô màu (tránh hai màu trang trí vô nghĩa cạnh các panel cảnh báo mang đúng nghĩa).
 - `--t-kpi-*` **chỉ** cho hàng KPI, sống ở namespace riêng để không đụng nghĩa `pos`/`warn`. Cần phân biệt nơi khác thì phân biệt bằng chữ và bố cục.
 - Viên trạng thái nền đặc phải dùng `text-surface`, **không** `text-white`: ở giao diện Tối nền đỏ sáng + chữ trắng chỉ đạt tương phản 2,71.
+- **Màu chữ ngữ nghĩa trong bảng `table-fintech` đặt trên `<span>` bên trong ô, không đặt trên `<td>`.** `index.css` có `.table-fintech tbody td { color: var(--color-ink) }` (độ đặc hiệu cao hơn một lớp tiện dụng), nên `<td className="text-neg">` bị ép về màu `ink`. Viết `<td><span className="text-neg font-semibold">…</span></td>`. Nền ô (`bg-neg-soft`, `bg-warn-soft`…) đặt trên `<td>` vẫn ăn vì quy tắc kia không đặt nền. Mẫu: `src/components/reports/DebtTableView.tsx` (tô nhóm nợ, dự phòng, số âm).
 
 ### Tương phản & kiểm thử
 
@@ -108,9 +110,9 @@ Hệ thống chạy trong **mạng nội bộ ngân hàng**; tải font từ CDN
 
 **Không dùng `font-sans` của Tailwind** ở bất cứ đâu: nó ghi cứng `font-family`, chặn kế thừa `--app-font`. Cần thoát ngữ cảnh mono thì dùng `.font-app` (khai trong `index.css`, trỏ `var(--app-font)`).
 
-### Người dùng chỉnh 4 nhóm → sinh biến ngữ nghĩa
+### Người dùng chỉnh 6 nhóm → sinh biến ngữ nghĩa
 
-`FontSettings` gồm `family`, `heading`, `table`, `small`, `mono`. Giới hạn kẹp trong `FONT_SIZE_LIMITS` (ví dụ heading 11–20, mặc định 14; table 11–18, mặc định 12). `clampFontSize` kẹp và làm tròn; `normalizeFontSettings` chuẩn hóa; lưu localStorage khóa `app_font_settings`.
+`FontSettings` gồm `family`, `heading`, `table`, `small`, `mono`, `sidebar`, `menu` (hai mục cuối thêm ngày 11/11/2026). Giới hạn kẹp trong `FONT_SIZE_LIMITS` (ví dụ heading 11–20, mặc định 14; table 11–18, mặc định 12; `sidebar` "Menu chính" 11–18, mặc định 12; `menu` "Menu phụ" 11–18, mặc định 13). Thiết lập đã lưu trước đó chưa có hai khóa mới thì lấy mặc định. Trang Cài đặt tự vẽ thanh trượt theo `FONT_PART_LABELS`, nên thêm nhóm mới chỉ cần khai ở `fontSettings.ts` + biến/lớp trong `index.css`. `clampFontSize` kẹp và làm tròn; `normalizeFontSettings` chuẩn hóa; lưu localStorage khóa `app_font_settings`.
 
 `cssVariablesFor(s)` sinh biến gắn lên `<html>` qua `applyFontSettings`:
 
@@ -124,6 +126,8 @@ Hệ thống chạy trong **mạng nội bộ ngân hàng**; tải font từ CDN
 | `--fs-dense` | `table` | 12px | bảng dày (lịch 120 kỳ, ma trận COF) |
 | `--fs-label` | `small` | 11px | nhãn cột/KPI, chú thích |
 | `--fs-num` | `mono × 2` | 24px | số trên thẻ KPI |
+| `--fs-sidebar` | `sidebar` | 12px | lớp `.text-sidebar`: dòng menu chính (`SidebarSection`), thanh phân hệ `PrimaryRail`, bảng tab phụ `PrimaryRailFlyout` |
+| `--fs-menu` | `menu` | 13px | lớp `.text-menu`: menu phụ, hiện là cây bộ hồ sơ `DossierTreeRail` (trước dùng `text-xs` nên to/nhỏ theo cỡ bảng) |
 
 ### Cách các lớp Tailwind ăn theo thiết lập (theo `index.css`)
 
@@ -173,24 +177,32 @@ Hàm chính: `formatNumberWith`, `formatMoneyWith`, `formatDecimalWith`, `format
 - `SCREEN_OF_PATH` = ánh xạ ngược; `screenIdOfPath(pathname)` trả `ScreenId | null` (bỏ gạch chéo cuối).
 - Đường dẫn viết **tiếng Anh**, chữ thường, **không** gạch chéo cuối (chốt để tránh rắc rối mã hóa/công cụ). Bám `ScreenId`, cộng tiền tố nhóm `/tools/` và `/reference/`. Test `src/lib/__tests__/routes.test.ts` giữ ba quy tắc.
 
-### Sáu nhóm điều hướng (`NAV_GROUPS`)
+### Danh mục màn (`NAV_GROUPS`) và phân hệ trên sidebar (`WORKSPACE_SECTIONS`)
 
-| `groupKey` | Nhãn VI | Các màn (id) |
+`NAV_GROUPS` (`navigation.ts`) nay chỉ là **danh mục `NavItem`** cho các màn có khóa i18n (5 nhóm: Tổng quan, Hồ sơ, Doanh nghiệp, Công cụ tính, Tra cứu & Kiểm soát); không còn quyết định thứ tự hay cách nhóm trên thanh bên. Mỗi `NavItem` gồm `id`, `labelKey`, `groupKey`, `icon` (lucide-react), `path` (từ `ROUTE_OF`), `keywords` (cho tìm kiếm/bảng lệnh). `NAV_ITEMS = NAV_GROUPS.flatMap(g => g.items)`.
+
+Thanh bên và bảng lệnh dựng từ `WORKSPACE_SECTIONS` trong `src/lib/workspaceNavigation.ts`; mỗi phân hệ liệt kê id mục, mục lấy từ `NAV_ITEMS`, các mục `task` khai riêng (KPI, Biểu phí, Blog…), `HUB_TASKS`, và `ADMIN_NAV`:
+
+| Phân hệ (`id`) | Nhãn | Mục |
 | :--- | :--- | :--- |
-| `nav.groupOverview` | Tổng quan | `dashboard` |
-| `nav.groupRecords` | Hồ sơ tín dụng | `customers`, `credit-contracts`, `loans`, `collaterals`, `credit-cards` |
-| `nav.groupCorporate` | Phân tích & BCTC Doanh nghiệp | `business-plan`, `corporate-financial`, `inventory` |
-| `nav.groupProcurement` | Chứng từ & Bán hàng | `shopping-checklist`, `purchase-statement`, `retail-invoice` |
-| `nav.groupFinancialTools` | Công cụ tính & Lãi suất | `calculators`, `rate-quote`, `cof` |
-| `nav.groupLookupControl` | Tra cứu & Kiểm soát | `mdsdv`, `card-policies`, `templates`, `quiz-bank`, `post-loan`, `settings` |
+| `overview` | Tổng quan | `dashboard`, `team-kpi`, `kpi-forecast`, `kpi-campaign`, `loan-progress`, `reports` |
+| `credit` | Tín dụng | `customers`, `credit-contracts`, `collaterals`, `mortgage-contracts`, `savings-pledge`, `disbursement`, `loans`, `credit-cards`, `post-loan` |
+| `finance` | Phân tích | `business-plan`, `corporate-financial`, `toi`, `calculators` |
+| `documents` | Hồ sơ chứng từ | `templates` |
+| `dispatch` | Quản lý văn thư | `dispatches` |
+| `storage` | Kho lưu trữ | `storage` |
+| `retail` | Dự toán | `inventory`, `estimate`, `shopping-checklist`, `retail-invoice`, `purchase-statement` |
+| `reference` | Tra cứu | `mdsdv`, `card-policies`, `service-fees`, `blog`, `rate-quote`, `cof`, `quiz-bank` |
+| `admin` | Quản trị | `admin` + `admin-<id>` sinh từ `ADMIN_NAV` |
+| `system` | Cài đặt | `settings` |
 
-Mỗi `NavItem` gồm `id`, `labelKey`, `groupKey`, `icon` (lucide-react), `path` (từ `ROUTE_OF`), `keywords` (cho tìm kiếm/bảng lệnh). `NAV_ITEMS = NAV_GROUPS.flatMap(g => g.items)`.
+`visibleWorkspaceSections(allowed, isMasterAdmin)` lọc theo module (`canOpenPath`), `adminOnly` và `preview`; bảng lệnh (`Ctrl+K`) dùng hàm này nên vẫn tìm được Quản trị và Cài đặt. `sidebarWorkspaceSections` bỏ thêm `admin` và `system` vì hai phân hệ này đã lên Header (§10b). Thêm màn vào thanh bên là thêm id vào đúng phân hệ ở `WORKSPACE_SECTIONS`.
 
 Đường dẫn công cụ tồn kho/chứng từ: `inventory → /tools/inventory`, `shopping-checklist → /tools/shopping-checklist`, `purchase-statement → /tools/purchase-statement`, `retail-invoice → /tools/retail-invoice`, `rate-quote → /tools/rate-quote`, `cof → /tools/cost-of-funds`. Tra cứu: `mdsdv → /reference/loan-purpose`, `card-policies → /reference/card-policies`, `templates → /reference/templates`, `quiz-bank → /reference/quiz`. Riêng `post-loan → /post-loan-control`.
 
 ### Thêm màn sửa BA chỗ
 
-`routes.ts` (đường dẫn) + `navigation.ts` (mục thanh bên) + `App.tsx` (một `<Route>` cùng import `lazy`, vì `App.tsx` **viết cứng** từng route, không đọc `NAV_ITEMS`). Quên chỗ thứ ba: menu vẫn hiện nhưng bấm vào lặng lẽ nhảy về `/dashboard`, không lỗi — chỉ `src/components/__tests__/routing.test.tsx` bắt được. `vercel.json` đã có rewrite `/(.*) → /index.html` cho F5 đường dẫn con; đừng gỡ.
+`routes.ts` (đường dẫn) + `navigation.ts` (mục thanh bên) + `App.tsx` (một `<Route>` cùng import `lazy`, vì `App.tsx` **viết cứng** từng route, không đọc `NAV_ITEMS`). Quên chỗ thứ ba: menu vẫn hiện nhưng bấm vào lặng lẽ nhảy về `/dashboard`, không lỗi — chỉ `src/components/__tests__/routing.test.tsx` bắt được. `vercel.json` đã có rewrite `/(.*) → /index.html` cho F5 đường dẫn con; đừng gỡ. Muốn màn hiện trên thanh bên thì còn phải thêm id vào một phân hệ trong `WORKSPACE_SECTIONS` (`workspaceNavigation.ts`); thiếu bước này màn vẫn mở được bằng đường dẫn nhưng không có mục menu.
 
 ### Đường dẫn có phạm vi khách
 
@@ -267,6 +279,33 @@ Khai ở `src/lib/uiClasses.ts`, đừng dựng lại tại chỗ:
 ### Bảng đổi hình dạng theo thiết bị
 
 `DataTable` (`src/components/ui/DataTable.tsx`) nhận **một** bộ `columns` kèm `priority: 1|2|3` rồi dựng cả hai hình dạng: **bảng** trên máy tính, **thẻ dọc** trên điện thoại (điểm ngắt `md` 768px). Đừng viết bảng và thẻ thành hai đoạn mã riêng (chúng sẽ trôi dạt). Hai chỗ cố ý giữ bảng cuộn ngang: lịch trả nợ 120 kỳ (Công cụ tính) và ma trận lãi suất COF.
+
+### Bảng có cột cố định: tô cả dòng khi rê chuột
+
+Hiệu ứng `tr:hover` của `table-fintech` rất nhạt và bị nền `bg-panel` của cột cố định (sticky, để che phần cuộn) che mất. Mẫu `src/components/reports/LoanPortfolioTable.tsx` (Danh mục đang vay): dòng dữ liệu là `group`, mọi ô kể cả cột cố định thêm `group-hover:bg-accent-soft` và viền nhấn trên/dưới màu `accent` bằng inset box-shadow; ô đã tô màu ngữ nghĩa giữ nền, chỉ thêm viền; dòng TỔNG CỘNG và dòng "không có khoản nào" không đổi. `--t-accent-soft` là màu **đặc** ở cả Sáng/Tối nên cột cố định không lộ chữ bên dưới khi cuộn — đừng thay bằng màu có alpha.
+
+---
+
+## 10b. Khung ứng dụng: sidebar, Header và Quản trị
+
+**Một sidebar có mục lồng** (từ 02/11/2026; trước đó là thanh phân hệ 88px + menu phụ 220px song song). Phân hệ nhiều màn là nút xổ các màn con thụt vào, mỗi lúc mở một phân hệ, vào màn nào thì phân hệ đó tự mở; phân hệ một màn (Hồ sơ chứng từ, Văn thư, Kho lưu trữ) là liên kết thẳng. Tệp: `Sidebar.tsx`, `SidebarSection.tsx`, `PrimaryRail.tsx`, `PrimaryRailFlyout.tsx`, `hooks/useSidebarNavigation.ts`, `hooks/useRailFlyout.ts`.
+
+**Máy tính: menu chính luôn thu gọn** (từ 12/11/2026). Không còn trạng thái thu/mở (`isSidebarCollapsed`, `toggleSidebar`, khóa `cm_sidebar_collapsed` đã bỏ; không còn nút "Mở rộng/Thu gọn menu"). Máy tính luôn là thanh phân hệ `PrimaryRail` rộng 88px (biểu tượng + tên phân hệ, số phiên bản ở đáy); sidebar đầy đủ chỉ còn là ngăn kéo trên điện thoại (nút ☰ `md:hidden`). `AppLayout` đặt `--app-nav-w` và `--app-content-left` (= 88px + bề rộng menu phụ nếu có); `main` lấy lề trái từ biến này.
+
+**Bảng tab phụ khi rê chuột** (`PrimaryRailFlyout`, `useRailFlyout`): phân hệ có từ hai mục trở lên, rê chuột hoặc Tab bàn phím vào biểu tượng thì bung bảng `fixed left-[88px]` ngang hàng biểu tượng (`fixed` vì thanh cuộn dọc sẽ cắt phần tràn ngang; chiều cao giới hạn theo khoảng trống bên dưới), `aria-expanded` trên nút. Rời chuột đóng sau **150 ms** để kịp kéo sang bảng; Esc hoặc rời focus thì đóng; bấm một mục thì chuyển trang và đóng. Bấm biểu tượng phân hệ vẫn tới mục đầu. Rê chuột vào phân hệ hoặc mục: nền `panel-muted`, viền, chữ đậm; phân hệ đang bung giữ nền đậm. Mục mở tab mới có dấu liên kết ngoài.
+
+**Menu phụ riêng của màn** (hiện chỉ cây bộ hồ sơ khi soạn chứng từ, `DossierTreeRail`) nằm cạnh thanh phân hệ, thu/mở bằng cờ riêng `cm_secondary_collapsed` (`SidebarCollapseContext` chỉ còn cờ này). Từ 12/11/2026 cây này kiểu Google Drive: mở vào bộ hiện tại, nút "Bộ hồ sơ" quay ra danh sách bộ.
+
+**Cỡ chữ:** menu chính dùng `.text-sidebar`, menu phụ dùng `.text-menu` (§3).
+
+**Header** (từ 01/12/2026, `Header.tsx`): bỏ nhãn "Trực tuyến", nút Đăng xuất rời và bộ chọn phạm vi rời. Còn lại: nút ☰ (điện thoại), nút tìm nhanh (`Ctrl K`), công tắc VI/EN (chỉ khi `LANG_SWITCH_ENABLED`), đổi Sáng/Tối, menu Quản trị, menu Tài khoản.
+
+- `header/HeaderAccountMenu.tsx`: avatar chữ đầu, tên/vai trò/phạm vi đang xem; mục **"Chuyển đổi tài khoản"** mở ngay trong menu (ô tìm, số khách hàng), chỉ hiện khi `can('scope.switch')`; **"Cài đặt hệ thống"** (`/settings`); **"Đăng xuất"**.
+- `header/HeaderAdminMenu.tsx`: chỉ hiện khi `can('user.manage')`; liệt kê `ADMIN_NAV`. Đóng khi bấm ra ngoài, Esc hoặc đổi trang.
+
+**Điều hướng quản trị:** `src/lib/adminNav.ts` là nguồn duy nhất của các mục `/admin/*` (`ADMIN_NAV`: Tổng quan, Người dùng, Team, Dữ liệu KPI, Cán bộ quản lý, Chuyển giao khách hàng, Cấu hình kho lưu trữ, Trợ lý AI). Mục có `capability` chỉ hiện với người có quyền đó (`team.manage`, `storage.configure`, `ai.configure`) vì khu quản trị mở cho cả User Admin; `exact` cho mục chỉ sáng đúng đường dẫn. Ba nơi dùng chung danh sách này, cùng một bộ lọc `!item.capability || can(item.capability)`: menu Quản trị trên Header, thanh tab ngang `nav aria-label="Điều hướng quản trị"` trong `admin/AdminLayout.tsx`, và phân hệ `admin` của bảng lệnh. Thêm trang quản trị: thêm một dòng `ADMIN_NAV` (+ route), không viết danh sách riêng. Ẩn mục chỉ là giao diện; quyền thật vẫn ở RLS/Edge Function.
+
+**Nút Trợ lý AI nổi** (`FloatingAiAssistantButton` trong `ai/AiChatDialog.tsx`): tab bám mép phải `fixed right-0 bottom-16 rounded-l-full`, chỉ hiện biểu tượng, mở nhãn "Trợ lý AI" khi rê chuột/focus, để không che chân bảng.
 
 ---
 

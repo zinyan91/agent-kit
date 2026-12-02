@@ -11,6 +11,8 @@ Tài liệu này là nguồn sự thật cho mô hình bảo mật và quy ướ
 4. [RLS bật 100% bảng — kể cả bảng chưa dùng](#4-rls-bật-100-bảng--kể-cả-bảng-chưa-dùng)
 5. [Các hàm hỗ trợ RLS](#5-các-hàm-hỗ-trợ-rls)
 6. [Chính sách (policy) từng bảng](#6-chính-sách-policy-từng-bảng)
+   - [6b. Kho lưu trữ Google Drive: token và phạm vi](#6b-kho-lưu-trữ-google-drive-token-và-phạm-vi)
+   - [6c. Bảng mới từ migration 80–89](#6c-bảng-mới-từ-migration-8089)
 7. [Sinh ID do cơ sở dữ liệu, không phải client](#7-sinh-id-do-cơ-sở-dữ-liệu-không-phải-client)
 8. [service_role không bao giờ vào client](#8-service_role-không-bao-giờ-vào-client)
 9. [SECURITY INVOKER vs SECURITY DEFINER](#9-security-invoker-vs-security-definer)
@@ -83,10 +85,10 @@ Hai vai trò quản trị chọn cho từng tài khoản được dùng những 
 
 - Bảng `UserModules(UserId, Modules text[], UpdatedAt, UpdatedBy)`. **Không có dòng = đủ mọi module** (tương thích ngược); mảng rỗng = không module nào.
 - Hàm `has_module(m)` (SECURITY DEFINER, STABLE): chưa đăng nhập → false; `is_admin()` → true; không có dòng → true; ngược lại `m = ANY(Modules)`. Hai vai trò quản trị không bao giờ bị khóa module.
-- Chặn bằng chính sách **RESTRICTIVE** `mod_<module>` (nối AND với chính sách cũ, không sửa chính sách nào), dùng `(SELECT public.has_module('x'))` để tính một lần mỗi câu lệnh. Bảng lãi suất/vốn mở nếu có `rates` HOẶC `credit` (lập khoản vay cần bảng lãi suất). `StorageRepos` chặn theo `Kind` (dispatch/form → `dispatch`; shared/personal → `storage`). `SystemConfig` khóa `hf_config` (token Hugging Face cũ, nay không còn dùng) chỉ đọc được khi có `storage` hoặc `dispatch`.
+- Chặn bằng chính sách **RESTRICTIVE** `mod_<module>` (nối AND với chính sách cũ, không sửa chính sách nào), dùng `(SELECT public.has_module('x'))` để tính một lần mỗi câu lệnh. Bảng lãi suất/vốn mở nếu có `rates` HOẶC `credit` (lập khoản vay cần bảng lãi suất). `StorageRepos` chặn theo `Kind` (dispatch/form → `dispatch`; shared/personal → `storage`). Chính sách `mod_hf_config` (khóa `SystemConfig.hf_config`, token Hugging Face cũ) và chính dòng `hf_config` đã bị **xóa ở migration 70**.
 - `UserModules`: đọc = chính mình hoặc admin; ghi = admin và dòng đích không phải Master Admin. Chỉ có ý nghĩa với tài khoản cấp User: ghi cờ cho admin không có tác dụng.
 - Tác dụng phụ: `has_module` trả false cho khách chưa đăng nhập nên **đóng luôn** các bảng từng mở cho `anon`/`public` (DisbursementPayees, nhóm bảng Inventory/Statement/Retail, bảng lãi suất).
-- Giới hạn: `tools` chỉ ẩn được ở giao diện (không có bảng riêng); khóa Gemini ở trình duyệt. Tệp nằm ở Google Drive; token Drive do Edge Function `drive-token` cấp theo quyền (ghi cho admin/module `storage`, đọc cho phần còn lại).
+- Giới hạn: `tools` chỉ ẩn được ở giao diện (không có bảng riêng). Khóa Gemini AI lưu một chiều trong `SystemSecrets` (thu hồi mọi quyền của `anon`/`authenticated`, chỉ `service_role` truy cập qua Edge Function `gemini-proxy`), không còn nằm ở trình duyệt hay bundle JS. Tệp nằm ở Google Drive; token Drive do Edge Function `drive-token` cấp theo quyền (ghi cho admin/module `storage`, đọc cho phần còn lại).
 - Gỡ: `supabase/rollbacks/65_user_modules_rollback.sql` xóa các chính sách `mod_*`, giữ bảng cờ. Kiểm bằng PGlite: `src/lib/__tests__/userModulesRls.test.ts`.
 - Áp migration 65 **trước** khi deploy mã mới: thiếu bảng thì tài khoản cấp User không nạp được cờ và thấy lỗi rõ ràng; admin không bị ảnh hưởng.
 
@@ -132,7 +134,7 @@ Từ `02_enable_rls.sql`. Mọi policy đều `TO authenticated` (anon không c�
 | `Customers` | INSERT | `is_admin() OR OwnerId = auth.uid()` | Banker tạo KH **buộc tự đứng tên** chủ sở hữu |
 | `Customers` | UPDATE | như trên (cả USING và WITH CHECK) | User không "chuyển" KH sang người khác được (WITH CHECK buộc OwnerId = chính mình); admin thì được |
 | `Customers` | DELETE | `is_master_admin()` | **Chỉ Master Admin** xoá hồ sơ KH (migration 60; trước đó mọi admin) |
-| `SystemConfig` | SELECT | `true` (TO authenticated) | Mọi tài khoản đăng nhập đọc được; anon bị chặn. Khóa `hf_config` còn giữ token Hugging Face cũ (app không còn đọc); nên xóa dòng này và thu hồi token ở Hugging Face |
+| `SystemConfig` | SELECT | `true` (TO authenticated) | Mọi tài khoản đăng nhập đọc được; anon bị chặn. Đừng để bí mật ở đây — bí mật vào `SystemSecrets` (migration 86). Dòng `hf_config` (token Hugging Face) đã xóa ở migration 70, token không sao lưu; thu hồi ở Hugging Face nếu chưa làm |
 | `SystemConfig` | INSERT/UPDATE/DELETE | `is_master_admin()` | Chỉ Master Admin cấu hình |
 | `Dispatches` | SELECT | `true` (TO authenticated) | Kho văn thư/lưu trữ dùng chung |
 | `Dispatches` | INSERT | `OwnerId = auth.uid()` | `OwnerId` có DEFAULT `auth.uid()` nên client không gửi cột này |
@@ -145,9 +147,43 @@ Từ `02_enable_rls.sql`. Mọi policy đều `TO authenticated` (anon không c�
 | `CreditCards` | ALL | `can_access_customer("CustomerId")` | |
 | `RepaymentSchedules` | ALL | `can_access_contract("ContractId")` | Suy quyền qua HĐTD |
 
-**Sửa repo (migration 67).** Repository ID còn nằm ở `OfficialDocuments."Files"` (mảng JSON, mỗi tệp có `repoId`) và `Dispatches."RepoId"`, nên đổi ID phải đi qua hàm `update_storage_repo(id, name, repo_id, folder)` (SECURITY DEFINER, chỉ Master Admin): đổi `StorageRepos` và cập nhật hai nơi kia trong một giao dịch. Không UPDATE thẳng cột `RepoId`. Hàm không đổi tên thư mục trên Google Drive. Kho Drive luôn tính từ thư mục gốc (`RepoId` là ID thư mục); app không còn dùng cột `Folder`.
+**Sửa repo (migration 67, chữ ký đổi ở migration 70).** Repository ID còn nằm ở `OfficialDocuments."Files"` (mảng JSON, mỗi tệp có `repoId`) và `Dispatches."RepoId"`, nên đổi ID phải đi qua hàm `update_storage_repo(p_id, p_name, p_repo_id)` (SECURITY DEFINER, chỉ Master Admin; ID thư mục Drive phải khớp `^[A-Za-z0-9_-]{10,}$` và không trùng repo khác): đổi `StorageRepos` và cập nhật hai nơi kia trong một giao dịch. Không UPDATE thẳng cột `RepoId`. Hàm không đổi tên thư mục trên Google Drive. Kho Drive luôn tính từ thư mục gốc (`RepoId` là ID thư mục).
 
-> **Giới hạn đã biết:** phân quyền theo repo (ai upload/xóa ở repo nào) chỉ là quy tắc giao diện trong `src/lib/storageRepos.ts`. Token Drive do Edge Function `drive-token` cấp theo vai trò và module (`decideDriveAccess` trong `supabase/functions/drive-token/rules.ts`): admin hoặc có module `storage` nhận quyền ghi (scope `drive`), chỉ có `dispatch` nhận quyền đọc. Token ghi không gắn với một thư mục, nên RLS chỉ che việc *thấy* repo, không chặn ghi vào thư mục khác mà service account truy cập được. Cô lập thật cần proxy ghi qua Edge Function kiểm thư mục đích.
+**Migration 70 (dọn Hugging Face):** bỏ hẳn các cột `StorageRepos."Provider"`, `"Folder"`, `"LegacyRepoId"` (cùng CHECK `StorageRepos_Provider_check`) và hàm `switch_storage_repo_to_drive`; bản cũ của `StorageRepos` sao lưu ở `StorageRepos_backup_20261008` (RLS bật, thu hồi mọi quyền `anon`/`authenticated`). Mã ghi `StorageRepos` **không được gửi** các cột đã bỏ: `createStorageRepo` từng gửi `Provider: 'drive'` và PostgREST báo `Could not find the 'Provider' column` (sửa 02/11/2026).
+
+> **Giới hạn đã biết:** phân quyền theo repo (ai upload/xóa ở repo nào) chỉ là quy tắc giao diện trong `src/lib/storageRepos.ts`. Token Drive do Edge Function `drive-token` cấp theo vai trò và module (§6b). Token ghi không gắn với một thư mục, nên RLS chỉ che việc *thấy* repo, không chặn ghi vào thư mục khác mà tài khoản Google phía sau truy cập được (chế độ OAuth: **cả My Drive** của Gmail giữ kho; chế độ cũ: mọi thứ service account thấy). Cô lập thật cần proxy ghi qua Edge Function kiểm thư mục đích.
+
+### 6b. Kho lưu trữ Google Drive: token và phạm vi
+
+Từ 02/11/2026 Kho lưu trữ chạy trên **My Drive của một Gmail** qua OAuth (Shared Drive cần Google Workspace). Tệp nằm trên Drive, CSDL chỉ giữ danh sách kho (`StorageRepos`) và tham chiếu tệp (`OfficialDocuments."Files"`, `Dispatches."RepoId"`).
+
+| Điểm | Quy tắc (nguồn) |
+| :--- | :--- |
+| Ai nhận token | `decideDriveAccess` (`supabase/functions/drive-token/rules.ts`): tài khoản bị khóa (`banned_until` còn hạn) hoặc chưa có vai trò → từ chối; admin hoặc có module `storage` → **ghi** (scope `drive`); chỉ có `dispatch` → **đọc** (`drive.readonly`); không có cả hai → từ chối. Không có dòng `UserModules` = đủ module. |
+| Xác thực | `verify_jwt` bật; hàm tự gọi `auth.getUser(jwt)` rồi đọc `UserRoles`, `UserModules` bằng service role phía server. |
+| Chọn thông tin đăng nhập Google | `resolveDriveCredentials`: có **bất kỳ** secret `GDRIVE_OAUTH_CLIENT_ID` / `_CLIENT_SECRET` / `_REFRESH_TOKEN` thì dùng OAuth (thiếu cái nào báo cái đó), thư mục cha tạo kho mới = `GDRIVE_ROOT_FOLDER_ID` hoặc `root` (gốc My Drive); không có thì dùng service account `GDRIVE_SA_EMAIL` / `GDRIVE_SA_PRIVATE_KEY` / `GDRIVE_SHARED_DRIVE_ID` như cũ. Refresh token in bằng `scripts/google-drive-oauth.mjs` (loopback 127.0.0.1 + PKCE), script không ghi tệp. |
+| Thu hẹp phạm vi | Token đọc xin bằng refresh token kèm `scope=drive.readonly` (`refreshTokenBody`). Google không ghi rõ việc thu hẹp scope khi làm mới token nên **chưa kiểm chứng** token đọc thật sự chỉ đọc. |
+| Phía server | Token sống 1 giờ, cache theo mức quyền trong Edge Function, xin lại khi còn ≤ 5 phút (`isTokenFresh`). Trả `{ accessToken, expiresAt, access, rootFolderId, driveId }` (`driveId` = `rootFolderId`, giữ cho bản web cũ). |
+| Phía trình duyệt | `driveToken.ts` giữ token còn hạn trong bộ nhớ **và `sessionStorage`** (từ 05/11/2026); `clearStoredAccess` xóa khi `invalidate` hoặc **đăng xuất** (`AuthContext`). Danh sách kho và cây tệp cache trong `localStorage` theo `userId` (+ RAM) để hiện ngay (`driveEntriesCache.ts`, quá `MAX_CACHE_CHARS` thì chỉ giữ RAM); `clearCachedEntries` xóa lúc đăng xuất. |
+| Đọc cây | Mỗi kho đọc **cây riêng** từ thư mục gốc `RepoId` (`listDriveTree`: đi theo tầng, gộp 25 thư mục cha mỗi truy vấn, `corpora=allDrives`), không liệt kê cả drive; người chỉ thấy được repo nào (RLS `StorageRepos`) thì client chỉ đọc cây repo đó — nhưng token vẫn đọc được mọi thứ tài khoản Google thấy. |
+
+Hệ quả vận hành: Gmail giữ kho **chỉ nên dùng để giữ kho**, vì token ghi cấp cho mọi người có module `storage` có quyền trên toàn bộ My Drive của nó.
+
+### 6c. Bảng mới từ migration 80–89
+
+Mọi bảng dưới đây bật RLS, `REVOKE ALL ... FROM anon`, GRANT tường minh cho `authenticated`/`service_role` (xem §12). Người sửa/người nạp và thời điểm ghi do trigger phía server đóng dấu, không tin giá trị client gửi.
+
+| Migration | Bảng | Đọc | Ghi |
+| :--- | :--- | :--- | :--- |
+| 80 | `InventoryDebtItems` (công nợ phải thu/phải trả của Kho hàng) | `authenticated` + RESTRICTIVE `mod_inventory` | như đọc (mọi tài khoản có module `inventory`) |
+| 82 | `BusinessResultSheets` (một dòng `Id = 'kqkd'`, JSON, khóa lạc quan theo `Version`) | `has_module('tools')` | INSERT/UPDATE khi `can_edit_business_result()`: có `tools` **và** (admin hoặc có tên trong `BusinessResultEditors`); không có DELETE |
+| 82 | `BusinessResultEditors` | chính mình hoặc admin | INSERT: admin và `GrantedBy = auth.uid()`; DELETE: admin |
+| 85 | `BlogPosts` | mọi tài khoản đăng nhập | INSERT: `AuthorId` trống hoặc là chính mình; UPDATE/DELETE: tác giả hoặc admin |
+| 87 | `DebtGroupReports` (Báo cáo nợ theo kỳ, JSON) | `can_use_report_center()` = đăng nhập và có module `credit` **hoặc** `tools` | INSERT/UPDATE: như đọc; DELETE: thêm điều kiện người đã nạp (`UploadedBy`) hoặc admin |
+| 88 | `DisbursementReports` (Thu nợ giải ngân theo kỳ, JSON) | như 87 | như 87 |
+| 89 | `LoanOfficers` (mã nhân viên → họ tên cán bộ quản lý) | `can_use_report_center()` | INSERT/UPDATE/DELETE: admin |
+
+Hai migration chỉ thêm cột vào bảng đã có quyền sẵn: 81 (`SettledAt`, `ClosedAt`, `PaidRecordedAt` + trigger đóng dấu, sao lưu `LoanContracts_backup_20261110`, `CreditContracts_backup_20261110` khóa kín) và 83 (`CreditContracts."RenewsCreditContractId"`, khoá ngoại `ON DELETE SET NULL`). Nghiệp vụ hai cột này ở `credit-limit-lifecycle.md`. Các hàm trigger của 81 thu hồi `EXECUTE` từ `PUBLIC`, `anon`, `authenticated`.
 
 `02_enable_rls.sql` có sẵn khối **HOÀN TÁC KHẨN CẤP** (comment `DISABLE ROW LEVEL SECURITY` cho 6 bảng) phòng khi bật RLS mà app sập. Điều kiện tiên quyết đã ghi trong đầu file 02: **chỉ chạy sau khi frontend đã có luồng đăng nhập hoạt động** — chạy khi chưa có Auth thì `auth.uid()` = NULL nên mọi policy đều chặn, app ngừng hoạt động hoàn toàn.
 
@@ -210,10 +246,13 @@ Không dùng `timestamptz` cho ngày nghiệp vụ. Lý do lịch sử: `HdtdDue
 
 Ngày đọc từ CSDL chuẩn hoá bằng **`toIsoDate` trong `utils.ts`**, không viết lại regex tại chỗ dùng. Hàm cắt phần giờ **không quy đổi múi giờ**: banker nhập từ trình duyệt ở +07 nên ngày họ thấy là ngày theo giờ VN; quy đổi về UTC sẽ lùi một ngày.
 
+**Ngoại lệ có chủ ý: thời điểm thao tác.** Cột `*At` (`SettledAt`, `ClosedAt`, `PaidRecordedAt` ở migration 81; `UpdatedAt`/`UploadedAt` của các bảng báo cáo) là `timestamptz` vì ghi **lúc bấm**, do trigger/`now()` phía server đóng dấu. Ngày nghiệp vụ đi kèm (`SettledDate`, `ClosedDate`, `PaymentDate`) vẫn là `date`; khi trigger tự điền ngày nghiệp vụ thì lấy `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`, không lấy ngày UTC.
+
 ## 12. Quy ước migration
 
 - Script trong `supabase/migrations/` chạy **thủ công qua Supabase SQL Editor**, theo đúng **thứ tự số**. Lưu ý: SQL Editor chạy với quyền quản trị nên **bỏ qua RLS** — các lệnh quản trị trong `03_user_management.sql` vì thế vẫn chạy được sau khi RLS đã bật.
 - **Thứ tự triển khai:** khi một thay đổi vừa động lược đồ vừa động mã nguồn, **luôn chạy migration trước rồi mới deploy code**. Làm ngược lại tạo khoảng thời gian hệ thống hỏng. Ví dụ điển hình: file 02 (bật RLS) ghi rõ chỉ chạy **sau khi** frontend đã có đăng nhập.
+- **Từ 30/10/2026 Supabase không tự GRANT bảng mới trong `public`.** Migration tạo bảng phải tự `GRANT SELECT, INSERT, UPDATE, DELETE ... TO authenticated, service_role` (chỉ cấp lệnh thật sự dùng), `REVOKE ALL ... FROM anon`, và với hàm thì `REVOKE EXECUTE ... FROM PUBLIC, anon` rồi `GRANT EXECUTE ... TO authenticated` khi cần. Thiếu GRANT thì PostgREST báo "permission denied" dù RLS đúng. Mẫu: migration 80, 82, 85, 87, 88, 89.
 - Script trong `supabase/reports/` là **báo cáo chỉ đọc** — không UPDATE, không INSERT, chạy lại bao nhiêu lần cũng được.
 - Nhiều migration được viết **idempotent** (chạy lại an toàn): dùng `IF NOT EXISTS`, `CREATE OR REPLACE`, `ON CONFLICT DO UPDATE`, dò tên ràng buộc động rồi mới `DROP` (ví dụ `33_kunn_chan_xoa_hdtd.sql` tìm tên khoá ngoại qua `pg_constraint` thay vì viết cứng).
 
@@ -222,6 +261,11 @@ Ngày đọc từ CSDL chuẩn hoá bằng **`toIsoDate` trong `utils.ts`**, kh�
 Bài học từ migration 16: bước 2 (kiểm "số mới có trùng số cũ không") thiếu dấu phẩy giữa hai CTE nên **luôn lỗi cú pháp**, còn bước 4 (đổi số) vẫn chạy — đây là đường sinh ra phần lớn cặp KUNN trùng số. Khi chạy migration nhiều bước: **đọc kết quả từng bước**, thấy lỗi cú pháp ở bước rà soát thì **dừng lại**, không nhảy sang bước cập nhật.
 
 Ví dụ về ràng buộc là "lớp bảo vệ thật" chứ không phải chỉ chốt ở giao diện — `33_kunn_chan_xoa_hdtd.sql`: đổi khoá ngoại `LoanContracts.CreditContractId` từ `ON DELETE SET NULL` (mã chết, vì cột đang `NOT NULL` nên gán NULL luôn văng lỗi 23502) sang `ON DELETE RESTRICT`. Chốt ở `CreditContractView` (chặn xoá HĐTD khi `countKunnOfCreditContractAPI > 0`) không phải lớp bảo vệ — cùng lý lẽ với RLS và unique index số KUNN. Đây mới là lớp bảo vệ thật ở tầng dữ liệu.
+
+### Kiểm thử RLS trên PGlite
+
+- Dữ liệu mẫu dùng **ngày cố định** (ví dụ `'2026-08-01 00:00:00+07'`), không dùng `now() - interval ...`: đến một ngày nào đó mốc tương đối trượt qua ranh giới kỳ/hiệu lực và test tự hỏng dù mã không đổi (commit 99a3c60).
+- Mỗi bảng mới phải có test RLS cho từng vai trò (xem, ghi, xóa), kể cả kiểm GRANT tường minh.
 
 ## 13. Sổ tra nhanh tệp/hàm
 
@@ -236,5 +280,10 @@ Ví dụ về ràng buộc là "lớp bảo vệ thật" chứ không phải ch�
 | `supabase/migrations/05_fix_id_generation.sql` | Sequence + `nextval`, bỏ `max(Id)+1` client |
 | `supabase/migrations/33_kunn_chan_xoa_hdtd.sql` | Khoá ngoại `ON DELETE RESTRICT` cho HĐTD ↔ KUNN |
 | `supabase/migrations/57_cron_cap_nhat_debt_group.sql` | `refresh_all_debt_groups` + pg_cron hàng ngày |
+| `supabase/migrations/70_don_huggingface.sql` | Bỏ cột `Provider`/`Folder`/`LegacyRepoId` của `StorageRepos`, xóa `hf_config`, `update_storage_repo(p_id, p_name, p_repo_id)` |
+| `supabase/functions/drive-token/{index,rules}.ts` | Cấp token Drive theo vai trò/module; OAuth My Drive hoặc service account |
+| `supabase/migrations/81_ngay_tat_toan_va_thoi_diem_ghi.sql` | `SettledAt`/`ClosedAt`/`PaidRecordedAt` + trigger đóng dấu |
+| `supabase/migrations/80`, `82`, `85`, `87`, `88`, `89` | Bảng mới kèm GRANT tường minh (xem §6c) |
+| `supabase/migrations/86_system_secrets.sql` | Bảng `SystemSecrets` khóa kín khỏi `anon`/`authenticated`; dùng chung với Edge Function `gemini-proxy` |
 | `supabase/migrations/49` & `56` | `clone_rate_program` (SECURITY INVOKER) |
 | `src/lib/utils.ts` → `toIsoDate` | Chuẩn hoá ngày, không đổi múi giờ |
