@@ -39,14 +39,14 @@ nằm trong hàm SQL `SECURITY DEFINER` ở schema `app_team`, client chỉ ki�
 | `/admin/teams` | `AdminTeamsView` | Master Admin (`team.manage`) | Chọn team, bảng thành viên (`TeamMembersTable`), form tạo team và gán thành viên/Leader (`TeamManagementForms`) |
 | `/admin/kpi` | `AdminKpiDataView` | Master Admin (`team.manage`) | `KpiTargetsWorkspace` với `manage` và `viewTeam`: tạo kỳ, giao/phân bổ chỉ tiêu, kết quả, nhập Excel, chốt/mở kỳ |
 | `/team-kpi` | `TeamKpiView` → `TeamKpiDashboard` | Mọi người có module `credit` | Báo cáo KPI tháng/lũy kế năm và Báo cáo tiến độ của team |
-| `/kpi-forecast` | `KpiForecastView` | Module `credit` | Máy tính điểm/thưởng nhập tay, không đọc dữ liệu team |
-| `/kpi-dot` | `KpiCampaignView` | Module `credit` | Máy tính điểm theo đợt (3175), không đọc dữ liệu team |
+| `/kpi-forecast` | `KpiForecastView` (hai tab: `KpiForecastPanel`, `KpiCampaignPanel`) | Module `credit` | Máy tính điểm/thưởng nhập tay, tab "Dự báo KPI RBO, CSO" và tab "KPI theo đợt" (`?tab=dot`); không đọc dữ liệu team |
+| `/kpi-dot` | Chuyển hướng sang `/kpi-forecast?tab=dot` | Module `credit` | Giữ để đường dẫn cũ không gãy |
 
 - `team.manage` trong `src/lib/permissions.ts` chỉ cấp cho `master_admin`. `adminNav.ts` gắn capability này
   cho hai mục `teams` và `kpi`. Hai view tự kiểm `can('team.manage')` lần nữa.
 - Ở DB, `app_team.can_manage_teams()` = tài khoản không bị khóa + `has_module('credit')` + `is_master_admin()`.
   Tạo team, gán thành viên, tạo kỳ, giao ngân sách team, công bố số liệu, chốt/mở kỳ đều đi qua hàm này.
-- `/team-kpi`, `/kpi-forecast`, `/kpi-dot`, `/loan-progress` cùng nằm trong nhóm menu phụ Tổng quan
+- `/team-kpi`, `/kpi-forecast`, `/loan-progress` cùng nằm trong nhóm menu phụ Tổng quan (từ 03/12/2026 KPI theo đợt là tab trong Dự báo KPI, không còn mục menu riêng)
   (`workspaceNavigation.ts`) và chỉ mở khi có module `credit` (`modules.ts`).
 - Vai trò team **không** đổi vai trò hệ thống. Master Admin được gán làm thành viên vẫn là Master Admin.
 
@@ -268,12 +268,12 @@ Team & KPI **không** tính điểm RBO/SRBO hay thưởng.
 
 ## 9. Dự báo KPI và KPI theo đợt (3175)
 
-Hai tab là máy tính nhập tay (đơn vị triệu đồng), không đọc `KpiObservations` hay chỉ tiêu team.
+Một trang `/kpi-forecast` có hai tab (dải tab chung `WorkspaceTabs`), đều là máy tính nhập tay (đơn vị triệu đồng), không đọc `KpiObservations` hay chỉ tiêu team. Hai tab cùng được dựng, tab ẩn bằng `hidden`, nên số đã nhập không mất khi chuyển tab; vì vậy id trong DOM của phần dùng chung (`KpiForecastBonus`) phải sinh bằng `useId`.
 
-- `/kpi-forecast`: `calculateKpiForecast` (`kpiForecast.ts`) với bảng `RBO_POLICY`/`CSO_POLICY`
+- Tab "Dự báo KPI RBO, CSO": `calculateKpiForecast` (`kpiForecast.ts`) với bảng `RBO_POLICY`/`CSO_POLICY`
   (RBO1–6, CSO1–3), hệ số thâm niên `kpiTenureCoefficient`, điểm phí theo `FEE_POINT_RATE`, ba bậc
   thưởng `kpiBonusTiers`.
-- `/kpi-dot` "KPI theo đợt": `calculateKpiCampaign` (`kpiCampaign.ts`) gọi lại `calculateKpiForecast`
+- Tab "KPI theo đợt" (`?tab=dot`, đường dẫn cũ `/kpi-dot` chuyển về đây): `calculateKpiCampaign` (`kpiCampaign.ts`) gọi lại `calculateKpiForecast`
   với bộ chỉ tiêu của đợt. Đợt là dữ liệu trong `KPI_CAMPAIGNS` (`kpiCampaigns.ts`); hiện có
   `KPI_CAMPAIGN_3175` — Thông báo 3175/2026/TB-TGĐ, 01/11–31/12/2026, CSO hiển thị là PFC1–3.
   Điểm thực hiện nhân hệ số (`netLoan` ×1,5, `netCasa` ×5, `netDeposit` ×2); phần cộng thêm bị giới

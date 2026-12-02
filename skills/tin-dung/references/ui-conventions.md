@@ -185,7 +185,7 @@ Thanh bên và bảng lệnh dựng từ `WORKSPACE_SECTIONS` trong `src/lib/wor
 
 | Phân hệ (`id`) | Nhãn | Mục |
 | :--- | :--- | :--- |
-| `overview` | Tổng quan | `dashboard`, `team-kpi`, `kpi-forecast`, `kpi-campaign`, `loan-progress`, `reports` |
+| `overview` | Tổng quan | `dashboard`, `team-kpi`, `kpi-forecast`, `loan-progress`, `reports` |
 | `credit` | Tín dụng | `customers`, `credit-contracts`, `collaterals`, `mortgage-contracts`, `savings-pledge`, `disbursement`, `loans`, `credit-cards`, `post-loan` |
 | `finance` | Phân tích | `business-plan`, `corporate-financial`, `toi`, `calculators` |
 | `documents` | Hồ sơ chứng từ | `templates` |
