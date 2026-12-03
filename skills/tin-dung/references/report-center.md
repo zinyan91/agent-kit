@@ -84,7 +84,12 @@ Tab KQKD luôn được dựng (chỉ ẩn bằng `hidden`) để không mất c
 
 - `listGroupedDebt(current, previous)`: khách có nhóm hiệu lực 2–5, đánh dấu `existing` / `new` so với kỳ trước và `byCic` khi nhóm do CIC kéo lên.
 - Lọc (`GROUPED_DEBT_FILTER_LABELS`): Tất cả / Nợ xấu (3–5) / Hiện hữu / Mới vào nhóm / Theo CIC.
-- `summarizeGroupedDebt` + `buildGroupedSummaryTable` ra bảng tổng hợp theo nhóm.
+- `summarizeGroupedDebt` + `buildGroupedSummaryTable` ra bảng tổng hợp theo nhóm (số KH, hiện hữu/mới, dư nợ, TLDP; không có cột tỷ lệ).
+
+### Tỷ lệ nợ nhóm 1–5 — `groupShares.ts`
+
+- `debtGroupShares(rows)`: gộp KH bằng `aggregateByCustomer` (nhóm cao nhất), KH còn dư nợ mà trống nhóm tính nhóm 1, KH tất toán bị bỏ. Luôn đủ 5 nhóm; mẫu số là tổng dư nợ các nhóm (= tổng dư nợ kỳ). Tỷ lệ không làm tròn ép tổng, hiển thị 2 số lẻ nên tổng có thể lệch 0,01%.
+- Màn hình: `DebtGroupSharesStrip` (6 thẻ KPI) nằm trên thanh chuyển phần, thấy ở cả ba phần. `buildGroupSharesTable` là một phần của bản xuất Excel/PDF; công cụ AI `docBaoCaoNo.ts` dùng cùng hàm.
 
 ### Tô màu ô — `debtCellTone` (`tables.ts`)
 
