@@ -142,7 +142,7 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 - File nguồn chỉ có mã (`MANV_QLTK`), tên nằm ở bảng `"LoanOfficers"` (migration 89, nạp sẵn 10 cán bộ bằng `ON CONFLICT DO NOTHING` nên chạy lại không ghi đè tên đã sửa).
 - Mã chỉ gồm chữ và số (`^[0-9A-Za-z]+$`), tên không rỗng. Client kiểm cùng quy tắc ở `officers.ts` (`normalizeOfficerInput`, `officerInputError`).
 - API `src/lib/api/loanOfficerApi.ts`: `fetchLoanOfficersAPI` (map mã → tên), `listLoanOfficersAPI`, `addLoanOfficerAPI` (lỗi 23505 → "Mã … đã có"), `renameLoanOfficerAPI`, `deleteLoanOfficerAPI`.
-- Trang Quản trị → Cán bộ quản lý: `AdminLoanOfficersView` + `useLoanOfficerAdmin`, mục `officers` trong `adminNav.ts`, đường dẫn `/admin/officers`.
+- Danh mục cán bộ là tab Cán bộ quản lý trong mục Người dùng và Cán bộ quản lý, tại `/admin/users?tab=officers`. Tab dùng `AdminLoanOfficersView` và `useLoanOfficerAdmin`.
 - `officerName(code, names)`: có tên thì trả tên, không thì trả mã.
 
 ## 7. Kết quả kinh doanh (KQKD)
