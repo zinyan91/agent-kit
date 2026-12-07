@@ -156,6 +156,7 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 - Ẩn dòng: `hiddenRowIds` — dòng con ẩn theo dòng cha. Mặc định ẩn `thuPhi`, `thuNhapLai`, `thuNhapDv` (`DEFAULT_HIDDEN_ROW_IDS`).
 - Xóa cột còn cột khác tham chiếu: `columnDependents` liệt kê để hỏi trước.
 - Xuất Excel: `businessResult/exportXlsx.ts`.
+- Thu nhập từ lãi theo kỳ bằng Thu từ cho vay cộng Thu từ huy động. Nếu cả hai dòng chưa có số, tổng để trống. Ô kế hoạch của dòng tổng vẫn được nhập riêng. Chênh lệch, GAP và Excel dùng số thực hiện tính từ hai dòng con.
 - Nhập CSV/Excel theo ngày chốt qua `businessResult/importFiles.ts` và `importPeriods.ts`. Dư nợ lấy SODUQUYDOI. Huy động nhận số dư quy đổi của FIXDEP/FIXDEPJ, các loại còn lại vào CASA cuối ngày. SLKH cộng CIF mở sau mốc có số gần nhất. Thẻ đếm mã thẻ duy nhất thuộc danh mục mã sản phẩm thẻ tín dụng. Mã loại thẻ NP_VCCS và MCD_STAND trong PLASTIC CODE thuộc thẻ ghi nợ. Tab Danh sách thẻ từ file trong Thẻ tín dụng đọc dữ liệu tại trình duyệt, dùng danh mục để tra tên sản phẩm và chính sách, giữ nguyên mã trạng thái nguồn.
 
 ## 8. Bảng chung `DebtTable`, xuất Excel/PDF
