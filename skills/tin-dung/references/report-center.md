@@ -31,9 +31,11 @@ Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom các t
 
 Tab KQKD được giữ sau lần mở đầu tiên để bảo toàn phần đang sửa khi chuyển tab.
 
-Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiểm tra trùng trong từng file. Cột `UDF_QLTK` là CIF, còn mã nhân sự nhập tại Quản trị. Đối chiếu giấy nhận nợ chờ xác nhận trường ghép.
+Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiểm tra trùng trong từng file. Đối chiếu CIF với `MANV_QLTK` ở báo cáo Thu nợ giải ngân kỳ mới nhất. Một CIF có nhiều mã thì để trống. Khách hàng có cột `Customers.OfficerCode` để lưu mã CBQL. Tra tên từ `LoanOfficers`. Cột `UDF_QLTK` là CIF. Đối chiếu giấy nhận nợ chờ xác nhận trường ghép.
 
-Tổng quan phòng (`/department-dashboard`) mặc định mở cho SRBO. Màn này đọc Báo cáo nợ theo kỳ qua `department_debt_reports()`, hiển thị tổng dư nợ, khách hàng có dư nợ và tỷ lệ dư nợ nhóm 2–5.
+Bảng khoản vay và file Excel tô ngày đáo hạn, ngày điều chỉnh lãi và ngày đến hạn kỳ sau theo số ngày còn lại tới mốc 30, 15, 5 và 0. File xuất theo bộ lọc hiện hành và kèm một sheet tổng hợp theo cán bộ.
+
+Admin và SRBO mở Tổng quan phòng tại `/dashboard`. Báo cáo nợ theo kỳ lấy qua `department_debt_reports()`, dư nợ theo phương thức vay lấy từ Thu nợ giải ngân. Biểu đồ kết quả kinh doanh lấy số từ bảng KQKD. Cảnh báo HMTD, KUNN và TSBĐ đọc hồ sơ cả phòng. Cảnh báo điều chỉnh lãi dựa vào `NEXTRATEDATE` trong báo cáo khoản vay mới nhất, có ghi ngày chốt.
 
 ## 2. Quyền và bảng CSDL
 
