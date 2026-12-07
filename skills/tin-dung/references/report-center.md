@@ -31,7 +31,7 @@ Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom các t
 
 Tab KQKD được giữ sau lần mở đầu tiên để bảo toàn phần đang sửa khi chuyển tab.
 
-Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiểm tra trùng trong từng file. Đối chiếu CIF với `MANV_QLTK` ở báo cáo Thu nợ giải ngân kỳ mới nhất. Một CIF có nhiều mã thì để trống. Khách hàng có cột `Customers.OfficerCode` để lưu mã CBQL. Tra tên từ `LoanOfficers`. Cột `UDF_QLTK` là CIF. Đối chiếu giấy nhận nợ chờ xác nhận trường ghép.
+Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiểm tra trùng trong từng file. Đối chiếu CIF với `MANV_QLTK` ở báo cáo Thu nợ giải ngân kỳ mới nhất. Một CIF có nhiều mã thì để trống. Khách hàng có cột `Customers.OfficerCode` để lưu mã CBQL. Tra tên từ `LoanOfficers`. Cột `UDF_QLTK` là CIF quản lý, lưu độc lập ở `Customers.ManagerCif` và tra tên qua `LoanOfficers` kể cả khi cán bộ chưa có tài khoản. Quyền hồ sơ vẫn dựa trên `Customers.OwnerId`. Liên kết KUNN đã duyệt theo Ghi chú và CIF lưu trong `LoanTrackingKunnLinks` theo kỳ, đơn vị và tài khoản. Khi đọc, đối chiếu lại CIF của dòng báo cáo và khách hàng của KUNN. Chỉ Admin và SRBO đọc bảng liên kết. Số KUNN được hiển thị, tìm kiếm và xuất Excel.
 
 Bảng khoản vay và file Excel tô ngày đáo hạn, ngày điều chỉnh lãi và ngày đến hạn kỳ sau theo số ngày còn lại tới mốc 30, 15, 5 và 0. File xuất theo bộ lọc hiện hành và kèm một sheet tổng hợp theo cán bộ.
 
