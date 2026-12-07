@@ -1,10 +1,10 @@
 # Trung tâm báo cáo
 
-Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom sáu tab báo cáo. Tài liệu này viết từ code ngày 02/12/2026; lệch thì tin code rồi sửa ở đây.
+Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom các tab báo cáo tại `/hub/reports`. Admin và SRBO mở màn từ mục Trung tâm báo cáo riêng trên sidebar. RBO mở trong nhóm Tổng quan.
 
 ## Mục lục
 
-- [1. Sáu tab và nguồn dữ liệu](#1-sáu-tab-và-nguồn-dữ-liệu)
+- [1. Các tab và nguồn dữ liệu](#1-các-tab-và-nguồn-dữ-liệu)
 - [2. Quyền và bảng CSDL](#2-quyền-và-bảng-csdl)
 - [3. Theo dõi đến hạn và Danh mục đang vay](#3-theo-dõi-đến-hạn-và-danh-mục-đang-vay)
 - [4. Báo cáo nợ (nợ nhóm)](#4-báo-cáo-nợ-nợ-nhóm)
@@ -17,7 +17,7 @@ Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom sáu t
 
 ---
 
-## 1. Sáu tab và nguồn dữ liệu
+## 1. Các tab và nguồn dữ liệu
 
 | Tab (id) | Nguồn | Logic thuần |
 | :--- | :--- | :--- |
@@ -27,20 +27,25 @@ Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom sáu t
 | Báo cáo nợ (`debt`) | File Excel nợ nhóm người dùng nạp, mỗi kỳ một bản | `src/lib/debtReport/*` |
 | Thu nợ giải ngân (`disbursement`) | File Excel thu nợ giải ngân nạp theo kỳ | `src/lib/disbursementReport/*` |
 | Kết quả kinh doanh (`kqkd`) | Bảng nhập tay, lưu một bản chung | `src/lib/businessResult/*` |
+| Theo dõi khoản vay và lãi suất (`loan-tracking`) | File Excel lưu theo ngày chốt, chỉ Admin và SRBO xem và nạp | `src/lib/loanTracking/parseWorkbook.ts` |
 
-Tab KQKD luôn được dựng (chỉ ẩn bằng `hidden`) để không mất chỗ đang sửa khi chuyển tab.
+Tab KQKD được giữ sau lần mở đầu tiên để bảo toàn phần đang sửa khi chuyển tab.
+
+Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiểm tra trùng trong từng file. Cột `UDF_QLTK` là CIF, còn mã nhân sự nhập tại Quản trị. Đối chiếu giấy nhận nợ chờ xác nhận trường ghép.
+
+Tổng quan phòng (`/department-dashboard`) mặc định mở cho SRBO. Màn này đọc Báo cáo nợ theo kỳ qua `department_debt_reports()`, hiển thị tổng dư nợ, khách hàng có dư nợ và tỷ lệ dư nợ nhóm 2–5.
 
 ## 2. Quyền và bảng CSDL
 
 | Migration | Bảng | Xem | Ghi |
 | :--- | :--- | :--- | :--- |
-| 82 `bao_cao_kqkd` | `"BusinessResultSheets"` (một dòng `Id='kqkd'`, khối JSON, `Version` khóa lạc quan), `"BusinessResultEditors"` | `has_module('tools')` | `can_edit_business_result()`: admin hoặc có tên trong `BusinessResultEditors`. Danh sách người sửa chỉ admin thêm/xóa |
+| 82 `bao_cao_kqkd` | `"BusinessResultSheets"` (một dòng `Id='kqkd'`, khối JSON, `Version` khóa lạc quan), `"BusinessResultEditors"` | `has_module('tools')` | `can_edit_business_result()`: Admin, SRBO hoặc có tên trong `BusinessResultEditors`. Admin cấp và gỡ quyền sửa |
 | 87 `bao_cao_no_nhom` | `"DebtGroupReports"` (PK `Period`, `Rows` jsonb, dấu người nạp) | `can_use_report_center()` | Nạp: ai xem được; xóa: người nạp hoặc admin |
 | 88 `bao_cao_thu_no_giai_ngan` | `"DisbursementReports"` (cùng khuôn với 87) | `can_use_report_center()` | Như 87 |
 | 89 `can_bo_quan_ly` | `"LoanOfficers"` (`Code` PK, `Name`) | `can_use_report_center()` | Chỉ `is_admin()` |
 
 - `can_use_report_center()` = đã đăng nhập và có module `credit` hoặc `tools`. Định nghĩa ở 87, 89 tạo lại (`CREATE OR REPLACE`) để chạy độc lập.
-- `is_admin()` = master_admin hoặc user_admin, khớp capability `user.manage` ở client.
+- Migration `20261207090000_department_dashboard_and_loan_tracking` dùng `is_admin()` cho Admin và `can_read_department_reports()` cho Admin/SRBO. Chính sách của `LoanTrackingReports` và RPC tổng quan kiểm quyền tại CSDL.
 - Người nạp và thời điểm ghi do trigger đặt ở máy chủ, không tin giá trị client gửi.
 - Từ 30/10/2026 bảng mới trong `public` không tự có GRANT: migration phải `GRANT ... TO authenticated, service_role` và `REVOKE ALL ... FROM anon`.
 - Đọc lại dữ liệu jsonb qua `assertDebtReportRows` / `assertDisbursementRows` / `assertKqkdSheet` (`validate.ts`): sai khuôn thì ném lỗi có tên kỳ, không vẽ bừa.

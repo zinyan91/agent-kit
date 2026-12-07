@@ -56,16 +56,16 @@ Kiểu `AppRole = 'master_admin' | 'user_admin' | 'user'` (định nghĩa ở `s
 
 | Vai trò | Phạm vi |
 | :--- | :--- |
-| **master_admin** | Toàn quyền: xem/sửa KH mọi tài khoản, gán/chuyển KH, xóa vĩnh viễn KH, đổi vai trò, cấu hình kho lưu trữ (repo Google Drive), xóa tệp kho |
-| **user_admin** | Xem/sửa KH mọi tài khoản, gán/chuyển KH, upload và xóa tệp kho. **Không** đổi vai trò, **không** cấu hình HF, **không** xóa vĩnh viễn KH |
-| **user** | Chỉ khách hàng **mình phụ trách**, xác định qua `Customers.OwnerId = auth.uid()`; upload/tải tệp kho, không xóa tệp |
+| **Admin** (`master_admin`) | Toàn quyền: xem/sửa KH mọi tài khoản, gán/chuyển KH, xóa vĩnh viễn KH, đổi vai trò, cấu hình kho lưu trữ (repo Google Drive), xóa tệp kho |
+| **SRBO** (`user_admin`) | Xem hồ sơ tín dụng của phòng, xem Tổng quan phòng và nhập báo cáo tại Trung tâm báo cáo |
+| **RBO** (`user`) | Chỉ khách hàng **mình phụ trách**, xác định qua `Customers.OwnerId = auth.uid()`; upload/tải tệp kho, không xóa tệp |
 
-Ma trận chi tiết: `src/lib/permissions.ts` (`can(role, capability)`).
+Ma trận nằm trong `src/lib/permissions.ts`. Migration `20261207090000_department_dashboard_and_loan_tracking` chuyển `is_admin()` sang chỉ nhận Admin. SRBO đọc hồ sơ bằng chính sách SELECT riêng và bị chặn ghi ở RLS. Admin có thể bàn giao hồ sơ cũ của SRBO. Trigger chặn việc gán thêm khách hàng cho SRBO.
 
 Nguyên tắc phân quyền (`01_roles_and_ownership.sql`):
 
 - Quyền sở hữu **chỉ gắn ở bảng `Customers`** qua cột `OwnerId uuid REFERENCES auth.users(id)`.
-- `OwnerId = NULL` nghĩa là **chỉ admin** (master_admin hoặc user_admin) nhìn thấy khách hàng đó.
+- `OwnerId = NULL` nghĩa là **Admin và SRBO** nhìn thấy khách hàng đó.
 - Quyền trên `Collaterals`, `LoanContracts`, `CreditCards`, `RepaymentSchedules` **không có cột chủ sở hữu riêng** — suy ra theo quan hệ tới `Customers`. Đây là quyết định thiết kế có chủ đích: một nguồn sự thật cho quyền sở hữu, tránh lệch dữ liệu.
 
 Bảng `UserRoles` (`01_roles_and_ownership.sql`):
@@ -74,6 +74,8 @@ Bảng `UserRoles` (`01_roles_and_ownership.sql`):
 UserId    uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
 Role      text NOT NULL CHECK (Role IN ('master_admin','user_admin','user'))
 FullName  text
+EmployeeCode text NULL
+RboLevel smallint NULL CHECK (RboLevel BETWEEN 1 AND 6)
 CreatedAt timestamptz DEFAULT now()
 ```
 
@@ -81,12 +83,13 @@ Trigger `trg_guard_last_master_admin` (migration 60) chặn hạ quyền hoặc 
 
 ## 3b. Cờ module theo tài khoản (migration 65)
 
-Hai vai trò quản trị chọn cho từng tài khoản được dùng những **module** nào; module bị tắt bị chặn ở CSDL chứ không chỉ ẩn menu. Bảy module: `credit`, `rates`, `dispatch`, `storage`, `inventory`, `quiz`, `tools`. Danh sách phải khớp ba chỗ: CHECK `UserModules_known_modules` trong `supabase/migrations/65_user_modules.sql`, `MODULE_IDS` trong `src/lib/modules.ts`, và các chính sách `mod_*`.
+Admin chọn cho từng tài khoản được dùng những **module** nào; module bị tắt bị chặn ở CSDL chứ không chỉ ẩn menu. Bảy module: `credit`, `rates`, `dispatch`, `storage`, `inventory`, `quiz`, `tools`. Danh sách phải khớp ba chỗ: CHECK `UserModules_known_modules` trong `supabase/migrations/65_user_modules.sql`, `MODULE_IDS` trong `src/lib/modules.ts`, và các chính sách `mod_*`.
 
 - Bảng `UserModules(UserId, Modules text[], UpdatedAt, UpdatedBy)`. **Không có dòng = đủ mọi module** (tương thích ngược); mảng rỗng = không module nào.
-- Hàm `has_module(m)` (SECURITY DEFINER, STABLE): chưa đăng nhập → false; `is_admin()` → true; không có dòng → true; ngược lại `m = ANY(Modules)`. Hai vai trò quản trị không bao giờ bị khóa module.
+- Hàm `has_module(m)` (SECURITY DEFINER, STABLE): chưa đăng nhập → false; `can_read_department_reports()` → true; không có dòng → true; ngược lại `m = ANY(Modules)`. Admin và SRBO luôn có đủ module.
 - Chặn bằng chính sách **RESTRICTIVE** `mod_<module>` (nối AND với chính sách cũ, không sửa chính sách nào), dùng `(SELECT public.has_module('x'))` để tính một lần mỗi câu lệnh. Bảng lãi suất/vốn mở nếu có `rates` HOẶC `credit` (lập khoản vay cần bảng lãi suất). `StorageRepos` chặn theo `Kind` (dispatch/form → `dispatch`; shared/personal → `storage`). Chính sách `mod_hf_config` (khóa `SystemConfig.hf_config`, token Hugging Face cũ) và chính dòng `hf_config` đã bị **xóa ở migration 70**.
-- `UserModules`: đọc = chính mình hoặc admin; ghi = admin và dòng đích không phải Master Admin. Chỉ có ý nghĩa với tài khoản cấp User: ghi cờ cho admin không có tác dụng.
+- `UserModules`: tài khoản đọc cấu hình của mình, Admin quản lý cấu hình. Admin và SRBO luôn có đủ module.
+- `DisabledFeatures` trong migration `20261207100000_per_user_disabled_features` lưu các chức năng tắt riêng cho tài khoản. Cổng điều hướng áp dụng cờ trên sidebar, tìm kiếm và mọi đường dẫn của cùng chức năng. Cờ `reports` cũng khóa quyền đọc và ghi Báo cáo nợ, Thu nợ giải ngân và Kết quả kinh doanh qua RLS. Các bảng nghiệp vụ dùng chung tiếp tục áp quyền theo module và hồ sơ.
 - Tác dụng phụ: `has_module` trả false cho khách chưa đăng nhập nên **đóng luôn** các bảng từng mở cho `anon`/`public` (DisbursementPayees, nhóm bảng Inventory/Statement/Retail, bảng lãi suất).
 - Giới hạn: `tools` chỉ ẩn được ở giao diện (không có bảng riêng). Khóa Gemini AI lưu một chiều trong `SystemSecrets` (thu hồi mọi quyền của `anon`/`authenticated`, chỉ `service_role` truy cập qua Edge Function `gemini-proxy`), không còn nằm ở trình duyệt hay bundle JS. Tệp nằm ở Google Drive; token Drive do Edge Function `drive-token` cấp theo quyền (ghi cho admin/module `storage`, đọc cho phần còn lại).
 - Gỡ: `supabase/rollbacks/65_user_modules_rollback.sql` xóa các chính sách `mod_*`, giữ bảng cờ. Kiểm bằng PGlite: `src/lib/__tests__/userModulesRls.test.ts`.
