@@ -35,7 +35,7 @@ Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiể
 
 Bảng khoản vay và file Excel tô ngày đáo hạn, ngày điều chỉnh lãi và ngày đến hạn kỳ sau theo số ngày còn lại tới mốc 30, 15, 5 và 0. File xuất theo bộ lọc hiện hành và kèm một sheet tổng hợp theo cán bộ.
 
-Admin và SRBO mở Tổng quan phòng tại `/dashboard`. Báo cáo nợ theo kỳ lấy qua `department_debt_reports()`, dư nợ theo phương thức vay lấy từ Thu nợ giải ngân. Biểu đồ kết quả kinh doanh lấy số từ bảng KQKD. Cảnh báo HMTD, KUNN và TSBĐ đọc hồ sơ cả phòng. Cảnh báo điều chỉnh lãi dựa vào `NEXTRATEDATE` trong báo cáo khoản vay mới nhất, có ghi ngày chốt.
+Admin và SRBO mở Tổng quan phòng tại `/dashboard`. Bảng KQKD đứng đầu, kèm biểu đồ biến động và tỷ lệ hoàn thành kế hoạch. Tỷ lệ lấy số thực hiện theo cách tính của GAP, chia cho kế hoạch của cột GAP đang chọn, giữ tỷ lệ vượt 100% và bỏ chỉ tiêu thiếu dữ liệu hoặc có kế hoạch bằng 0. Báo cáo nợ theo kỳ lấy qua `department_debt_reports()`, dư nợ theo phương thức vay lấy từ Thu nợ giải ngân. Cảnh báo HMTD, KUNN và TSBĐ đọc hồ sơ cả phòng. Cảnh báo điều chỉnh lãi dựa vào `NEXTRATEDATE` trong báo cáo khoản vay mới nhất, có ghi ngày chốt.
 
 ## 2. Quyền và bảng CSDL
 
