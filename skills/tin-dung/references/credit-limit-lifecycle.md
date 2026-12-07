@@ -51,6 +51,8 @@ bảng). `resolveMasterHdtdNumber` (`creditContract.ts`) ưu tiên đọc `HdtdN
 HĐTD liên kết qua `CreditContractId`, không có mới suy từ tiền tố — dùng nó thay vì
 đọc thẳng `getMasterHdtdNumber` khi có sẵn danh sách `CreditContracts`.
 
+Ô Không có TSBĐ trên HĐTD lưu cờ xác nhận riêng. HĐTD đã xác nhận vẫn tính hạn mức và dư nợ theo phương thức vay, đồng thời không dùng khả năng bảo đảm của tài sản. KUNN theo HĐTD đó được lập không cần TSBĐ. Thiếu liên kết tài sản ở hồ sơ cũ chưa đủ để kết luận là tín chấp.
+
 ---
 
 ## 2. Ba trường hợp gom hạn mức
