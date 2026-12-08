@@ -104,7 +104,9 @@ Hàm chính:
 
 **Hồ sơ đã lưu trữ không hiện ở các tab nghiệp vụ** (commit c5123ce). `fetchCustomersAPI` nhận `includeArchived`; khác `true` thì bỏ khách đã lưu trữ (`isCustomerArchived`). Các controller HĐTD, KUNN, thẻ, TSBĐ, sổ, kiểm soát sau vay, Tổng quan và Trung tâm báo cáo lọc theo `filterActiveCustomers` / `archivedCustomerIdSet`. Chỉ danh sách khách hàng (bộ lọc Đã lưu trữ) và tra URL hồ sơ mới đọc cả khách đã lưu trữ.
 
-Danh sách khách hàng tách ba nhóm KH vay, KH tiền gửi và KH chưa phân loại. Khách có cả hai quan hệ xuất hiện trong hai danh mục tương ứng. Khách có HĐTD còn hiệu lực được xếp vào KH vay kể cả khi chưa có KUNN. Bộ chọn trong HĐTD và Quản lý khoản vay chỉ dùng nhóm KH vay. Bộ chọn Khoản vay cầm cố chỉ dùng nhóm KH tiền gửi.
+Danh sách khách hàng có các tab KH vay, KH tiền gửi, KH cầm cố và KH chưa phân loại. Khách có nhiều sản phẩm xuất hiện trong các tab tương ứng. Nguồn phân loại cầm cố gồm khoản cầm cố còn hiệu lực trong CRM và các khoản có số dư cuối kỳ dương theo mã sản phẩm cầm cố sổ tiết kiệm trong Thu nợ giải ngân. KH vay gồm khoản vay thường và HĐTD thường còn hiệu lực, kể cả khi chưa có KUNN. Bộ chọn trong HĐTD và Quản lý khoản vay chỉ dùng nhóm KH vay. Bộ chọn Khoản vay cầm cố dùng nhóm KH tiền gửi.
+
+Tab KH tiền gửi hiện tên và lọc theo nhân sự thuộc Bộ phận giao dịch. Tra CIF quản lý trước, sau đó đối chiếu mã CBQL nếu mã đó thuộc bộ phận giao dịch. Khách chưa khớp vẫn hiện khi xem tất cả và có thể lọc bằng mục Chưa phân công giao dịch. Quyền hồ sơ tiếp tục dựa trên tài khoản và `OwnerId`.
 
 ---
 
