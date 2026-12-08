@@ -50,6 +50,10 @@ Sai bất biến này là ngân hàng thu thừa hoặc thu thiếu của khách
 - Ngày trong tháng **giữ nguyên** từ kỳ đầu tới kỳ cuối: khách trả ngày 15 thì mọi kỳ ngày 15.
 - Để trống `RepaymentStartDate` mới mặc định giải ngân + 1 tháng — đây là **giá trị tạm chờ khai**, không phải quy tắc.
 
+Form GNN dùng `RepaymentStartDate` làm ngày bắt đầu trả lãi. Với gốc trả định kỳ, khai `PrincipalRepaymentStartDate` bằng ngày đến hạn của kỳ đầu có gốc. Các kỳ trước đó chỉ thu lãi. Số gốc mặc định được chia trên các kỳ từ mốc trả gốc đến đáo hạn. Nếu để trống ngày trả gốc, lịch tiếp tục dùng số tháng ân hạn gốc. Gốc trả cuối kỳ đến hạn vào ngày đáo hạn.
+
+Khi đổi lịch có ngày bắt đầu trả gốc, luồng lưu kiểm tra ngày đến hạn và gốc phải trả của kỳ đã ghi nhận thu. Nếu lịch mới thay đổi các trường này, luồng lưu yêu cầu đối chiếu chứng từ trước. Các kỳ đã ghi nhận thu khớp lịch mới được giữ nguyên.
+
 Ví dụ: LÊ NGỌC QUẾ HÂN giải ngân 05/05/2026, kỳ 1 khai 15/05/2026 → kỳ 1 chỉ 10 ngày (đúng). Lỗi từng xảy ra: 5 KUNN của NGÔ NHỊ ĐẠT mượn mốc 15/04/2026 của hợp đồng → kỳ 1 rơi trước ngày giải ngân, thu vượt khách hơn 21 triệu.
 
 ### Ngữ nghĩa EDATE — kẹp về ngày cuối tháng đích
