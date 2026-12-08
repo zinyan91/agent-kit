@@ -52,7 +52,7 @@ Sai bất biến này là ngân hàng thu thừa hoặc thu thiếu của khách
 
 Form GNN dùng `RepaymentStartDate` làm ngày bắt đầu trả lãi. Với gốc trả định kỳ, khai `PrincipalRepaymentStartDate` bằng ngày đến hạn của kỳ đầu có gốc. Các kỳ trước đó chỉ thu lãi. Số gốc mặc định được chia trên các kỳ từ mốc trả gốc đến đáo hạn. Nếu để trống ngày trả gốc, lịch tiếp tục dùng số tháng ân hạn gốc. Gốc trả cuối kỳ đến hạn vào ngày đáo hạn.
 
-Khi đổi lịch có ngày bắt đầu trả gốc, luồng lưu kiểm tra ngày đến hạn và gốc phải trả của kỳ đã ghi nhận thu. Nếu lịch mới thay đổi các trường này, luồng lưu yêu cầu đối chiếu chứng từ trước. Các kỳ đã ghi nhận thu khớp lịch mới được giữ nguyên.
+Khi chỉ đổi ngày bắt đầu trả gốc trên GNN đã có thu, luồng lưu sửa nghĩa vụ gốc trên lịch hiện có, giữ ngày đến hạn, lãi và số thực thu đã ghi. Phần gốc thay đổi được cân ở kỳ cuối nếu kỳ đó chưa thu, để tổng gốc trên lịch giữ nguyên. Với kỳ cũ chỉ đánh dấu đã thu, CRM ghi rõ số gốc và lãi đã được suy ra từ lịch cũ trước khi đổi nghĩa vụ. Các thay đổi đồng thời vào điều kiện khác của lịch vẫn phải đối chiếu kỳ đã thu.
 
 Ví dụ: LÊ NGỌC QUẾ HÂN giải ngân 05/05/2026, kỳ 1 khai 15/05/2026 → kỳ 1 chỉ 10 ngày (đúng). Lỗi từng xảy ra: 5 KUNN của NGÔ NHỊ ĐẠT mượn mốc 15/04/2026 của hợp đồng → kỳ 1 rơi trước ngày giải ngân, thu vượt khách hơn 21 triệu.
 
