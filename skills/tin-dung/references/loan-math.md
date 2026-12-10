@@ -63,6 +63,8 @@ Ví dụ: LÊ NGỌC QUẾ HÂN giải ngân 05/05/2026, kỳ 1 khai 15/05/2026 
 
 ## 4. Ngày đáo hạn là chốt chặn của dãy kỳ
 
+- KUNN vay từng lần mới lấy kỳ hạn từ HĐTD. Khi mở KUNN cũ, `inheritMissingKunnTenor` chỉ điền từ HĐTD nếu cả `KunnTenor` và `LoanTenorMonths` trên KUNN chưa có giá trị hợp lệ. Giữ kỳ hạn đã khai và ngày đáo hạn đã lưu.
+
 Nợ chấm dứt ở ngày đáo hạn, nên dãy kỳ cũng phải chấm dứt ở đó — không sớm hơn (thu thiếu lãi), không muộn hơn (thu lãi trên khoản đã hết hạn).
 
 Cài ở `applyMaturityToDueDates(dates, maturityIso)`: **bỏ mọi ngày due sau ngày đáo hạn, rồi nối ngày đáo hạn vào cuối nếu chưa có**. Một phép biến đổi lo cả ba trường hợp và **luỹ đẳng** (chạy lại trên dãy đã có kỳ phụ ra đúng dãy cũ — nên bấm "Tính lại lịch" nhiều lần không đẻ thêm kỳ).
@@ -86,6 +88,8 @@ Chốt chặn theo loại vay: hạn mức → đáo hạn **KUNN** (KUNN đư�
 ---
 
 ## 5. Công thức tính lãi (Actual/365)
+
+- `rateResolution.ts` coi lãi suất 0% là mức đã khai. Nếu có điều chỉnh hiệu lực sau ngày giải ngân và trước mốc hết ưu đãi, bỏ mốc chuyển lãi tự sinh ở cuối ưu đãi để giữ mức đã điều chỉnh.
 
 ```
 Lãi kỳ = Dư nợ × Lãi suất năm × Số ngày thực tế trong kỳ / 365

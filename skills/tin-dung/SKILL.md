@@ -35,7 +35,7 @@ SKILL.md giữ phần cốt lõi luôn cần. Chi tiết đầy đủ từng ngh
 | Kho hàng, bảng kê mua bán, hóa đơn bán lẻ (phân hệ phụ trợ, không phải lõi tín dụng) | `references/retail-inventory.md` |
 | Trung tâm báo cáo: đến hạn, danh mục đang vay, **báo cáo nợ nhóm (nạp file, chuyển nhóm, nhóm 2–5)**, **thu nợ giải ngân + cán bộ quản lý**, KQKD | `references/report-center.md` |
 | Nhóm & thành viên (lịch sử, Leader), đọc dữ liệu theo nhóm, kỳ KPI, chỉ tiêu, nạp số liệu KPI, đóng/mở kỳ, Dự báo KPI, KPI theo đợt | `references/team-kpi.md` |
-| Trợ lý AI: công cụ đọc dữ liệu, tài liệu tri thức, giới hạn kích thước | `references/ai-assistant.md` |
+| Trợ lý Felix: Gemini API, Antigravity, công cụ theo quyền, nhập và xuất báo cáo | `references/ai-assistant.md` |
 
 ---
 

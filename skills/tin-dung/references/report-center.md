@@ -116,7 +116,7 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 ### Đọc file — `disbursementReport/parseWorkbook.ts`
 
 - Nhận theo tên cột, không theo vị trí: `Mã khách hàng`, `Tên khách hàng`, `DUDAU`, `CREDIT`, `DEBIT`, `DUCUOI`, `Ngày mở`, `Ngày đáo hạn`, `Hạn mức`, `TDCN_TDDN`, `MANV_QLTK`. Thiếu `Mã khách hàng` và `DUCUOI` thì báo "không phải báo cáo thu nợ giải ngân".
-- Tên file tùy ý. **Kỳ = tháng của `Ngày mở` xuất hiện nhiều nhất trong các khoản có giải ngân (CREDIT > 0)**, lưu ngày cuối tháng. File không có khoản giải ngân nào thì báo lỗi, không lưu.
+- Nhận CSV và Excel qua bộ đọc dùng chung, giữ số 0 đầu của CIF. Với tên LN003 có ngày chốt hợp lệ, lưu đúng ngày đó. Nếu thiếu ngày chốt, lấy ngày cuối tháng của tháng phổ biến nhất trong `Ngày mở` của các khoản có CREDIT > 0. Nếu cả hai cách đều không cho kỳ hợp lệ thì báo lỗi.
 
 ### Công thức — `summary.ts`
 
@@ -135,7 +135,7 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 ### Màn hình — `useDisbursementReport` + `DisbursementReportWorkspace`
 
 - Hai tab con: Danh sách và Tổng hợp. Ô chọn `OfficerSelect` ("Cán bộ quản lý") dùng chung cho cả hai, đổi ở tab này thì tab kia theo.
-- Bốn thẻ Tổng hợp (Dư nợ đầu kỳ, Giải ngân, Thu nợ, Dư nợ cuối kỳ) đổi theo cán bộ đang chọn (`cardTotals`). Thẻ không có dòng phụ, không đếm số.
+- Các thẻ đổi theo cán bộ đang chọn. Giải ngân và Thu nợ hiển thị số tiền. Thẻ Tất toán hiển thị số khoản và mở danh sách khoản tất toán theo cán bộ đó.
 - Bấm một dòng ở bảng theo cán bộ thì mở Danh sách đã lọc theo cán bộ đó (`DebtTableView` `onRowClick`, `rowLabel` "Xem khoản vay của …").
 - Ghi chú khi xuất file có tên cán bộ đang lọc.
 
@@ -163,12 +163,17 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 
 ## 8. Bảng chung `DebtTable`, xuất Excel/PDF
 
+- `customerNames.ts` tra tên danh mục theo CIF đã chuẩn hóa, ưu tiên khách đang hoạt động và giữ tên từ báo cáo nếu không tra được. Áp dụng khi lưu và khi dựng bảng hoặc bản xuất ở các báo cáo có tra danh mục. Chỉ bỏ số 0 đầu khi tạo khóa tra cứu.
+- `ReportTableViewport` và `useReportTableHeight` tính chiều cao từ khoảng trống thực tế và chừa chỗ cho phân trang. Khi đổi trang, kỳ hoặc bộ lọc, đưa cuộn dọc về đầu bảng.
+
 - Báo cáo nợ và Thu nợ giải ngân dùng chung mô hình `DebtTable` (`debtReport/tables.ts`) và component `DebtTableView`.
 - Loại cột: index / code / text / group / money / date / count / percent. Định dạng qua `formatDebtCell`; độ rộng cột Excel theo loại (`COL_WIDTH`).
 - `totalLabelSpan` tính số cột chữ gộp cho ô "TỔNG CỘNG" để cột tiền thẳng hàng với cột Thành tiền.
 - `exportFiles.ts`: `buildDebtReportWorkbook` (mỗi phần một sheet, tên sheet theo kỳ như `Bao cao no 11-2026`) và `buildDebtReportPrintHtml` (bản in A4, TỔNG CỘNG là hàng cuối của bảng, màu ô theo tone).
 
 ## 9. Trợ lý AI đọc báo cáo
+
+Felix nhận một hoặc nhiều CSV/Excel KQKD qua `businessResult/chatImport.ts`. Nhóm tệp theo ngày chốt và báo trùng loại trong cùng kỳ. Chỉ lưu các chỉ tiêu có trong bản xem trước khi người dùng chọn lưu. Felix cũng nhận LN003 và báo cáo Theo dõi khoản vay.
 
 `src/lib/ai/tools/docBaoCaoHeThong.ts` nhận `phanMuc`: `tat-ca`, `kqkd`, `den-han`, `danh-muc`, `bao-cao-no`, `thu-no-giai-ngan`. Riêng thu nợ giải ngân có `docThuNoGiaiNgan.ts`: gọi `fillMissingOfficers` và tra tên cán bộ. Đọc danh mục cán bộ lỗi thì dùng `{}` (hiện mã), không làm hỏng cả câu trả lời.
 

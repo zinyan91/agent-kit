@@ -20,6 +20,8 @@ Tài liệu mô tả Trợ lý AI trong app: đường gọi Gemini qua máy ch�
 
 ## 1. Kiến trúc tổng thể
 
+Trong mã CustomerManager đang làm việc ngày 10/12/2026, Felix có thể dùng Gemini API hoặc Antigravity. `useAiProvider` đọc nguồn chat từ hành động `chat-provider` của `gemini-proxy`. Proxy xác thực tài khoản trước khi kiểm tra cấu hình Antigravity toàn hệ thống hoặc theo tài khoản. Khi sửa luồng này, đối chiếu `supabase/functions/gemini-proxy/index.ts`, `scripts/antigravity-bridge.mjs` và `scripts/antigravity-acp.mjs`. Các mục Gemini bên dưới mô tả nhánh gọi Google.
+
 ```
 AiChatDialog ──► useAiAssistant ──► streamGeminiContent (geminiClient.ts)
                                         │  resolveGeminiProxyEndpoint (JWT người dùng)
@@ -213,6 +215,8 @@ Hiện có 16 tệp (bao-cao-tai-chinh, bieu-phi-dich-vu, blog-nghiep-vu, giai-n
 | Phủ trang | Mọi trang phải có tri thức, trừ danh sách `CHUA_VIET`. **`CHUA_VIET` chỉ được giảm**: viết xong trang nào thì xóa trang đó khỏi danh sách (test báo đỏ nếu trang đã có tri thức mà vẫn nằm trong danh sách, hoặc trang mới không có tri thức mà không nằm trong danh sách) |
 
 ## 8. Giao diện chat `src/components/ai/`
+
+Các thẻ `AiKqkdImportCard`, `AiDisbursementImportCard` và `AiLoanTrackingImportCard` đưa bản xem trước vào chat. Giữ bước người dùng xác nhận trước khi lưu. Luồng nhập báo cáo dùng parser theo loại tệp và thông báo cho màn báo cáo tải lại sau khi lưu. KQKD và Thu nợ – Giải ngân có nút xuất Excel/PDF trong Felix.
 
 | Tệp | Vai trò |
 | :--- | :--- |
