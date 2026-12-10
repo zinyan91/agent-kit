@@ -1,116 +1,22 @@
-# Trợ lý AI (Gemini) trong CustomerManager
+# Trợ lý Felix trong CustomerManager
 
-Tài liệu mô tả Trợ lý AI trong app: đường gọi Gemini qua máy chủ, nơi giữ khóa, cách chọn model, các công cụ AI được gọi để đọc dữ liệu thật, kho tri thức và cách thêm phần báo cáo mới cho AI đọc. **Mã nguồn là chuẩn cuối cùng**; tài liệu viết theo mã ngày 2026-12-02 (sau commit `8e21d50`). Tra theo tên hàm/hằng thì chắc hơn số dòng.
-
-## Mục lục
-
-1. [Kiến trúc tổng thể](#1-kiến-trúc-tổng-thể)
-2. [Proxy `gemini-proxy` và khóa trong `SystemSecrets`](#2-proxy-gemini-proxy-và-khóa-trong-systemsecrets)
-3. [Trang cấu hình `/admin/ai`](#3-trang-cấu-hình-adminai)
-4. [Client `geminiClient.ts`: model, dự phòng, hạn chờ, ghi thời gian](#4-client-geminiclientts-model-dự-phòng-hạn-chờ-ghi-thời-gian)
-5. [Lời dặn hệ thống và ngữ cảnh (`systemContext`)](#5-lời-dặn-hệ-thống-và-ngữ-cảnh-systemcontext)
-6. [Vòng gọi công cụ và các công cụ](#6-vòng-gọi-công-cụ-và-các-công-cụ)
-7. [Kho tri thức `triThuc/`](#7-kho-tri-thức-trithuc)
-8. [Giao diện chat `src/components/ai/`](#8-giao-diện-chat-srccomponentsai)
-9. [Thêm một phần báo cáo mới cho AI đọc](#9-thêm-một-phần-báo-cáo-mới-cho-ai-đọc)
-10. [Các điểm dễ sai](#10-các-điểm-dễ-sai)
-11. [Sổ tra nhanh tệp/hàm](#11-sổ-tra-nhanh-tệphàm)
-
----
+Chat và trích xuất tệp dùng Antigravity trên máy A. Edge Function `gemini-proxy` giữ URL và định dạng yêu cầu để các màn đang dùng chung bộ đọc tiếp tục hoạt động.
 
 ## 1. Kiến trúc tổng thể
 
-Trong mã CustomerManager đang làm việc ngày 10/12/2026, Felix có thể dùng Gemini API hoặc Antigravity. `useAiProvider` đọc nguồn chat từ hành động `chat-provider` của `gemini-proxy`. Proxy xác thực tài khoản trước khi kiểm tra cấu hình Antigravity toàn hệ thống hoặc theo tài khoản. Khi sửa luồng này, đối chiếu `supabase/functions/gemini-proxy/index.ts`, `scripts/antigravity-bridge.mjs` và `scripts/antigravity-acp.mjs`. Các mục Gemini bên dưới mô tả nhánh gọi Google.
+`AiChatDialog` gọi `streamGeminiContent` để đọc SSE. Các luồng trích xuất gọi `generateJsonFromAttachment` để đọc JSON. Cả hai gửi phiên Supabase hiện tại tới `gemini-proxy`. Edge Function xác thực JWT, kiểm tra quyền Antigravity rồi chuyển tiếp tới cầu nối trên máy A. Các công cụ tra cứu chạy bằng phiên của người dùng và áp dụng quyền CRM.
 
-```
-AiChatDialog ──► useAiAssistant ──► streamGeminiContent (geminiClient.ts)
-                                        │  resolveGeminiProxyEndpoint (JWT người dùng)
-                                        ▼
-                       Supabase Edge Function gemini-proxy ──► generativelanguage.googleapis.com
-                                        │  đọc khóa bằng service_role
-                                        ▼
-                               public."SystemSecrets" (Key = 'gemini_api_key')
-```
+## 2. Quyền gọi Antigravity
 
-- Trình duyệt **không bao giờ** giữ khóa Gemini. Mọi lời gọi (chat SSE và trích JSON từ tệp) đi tới `${VITE_SUPABASE_URL}/functions/v1/gemini-proxy?model=...&method=...` kèm `Authorization: Bearer <access_token>` và `apikey: <anon key>`.
-- Chat dùng `streamGenerateContent` (SSE). Trích dữ liệu có cấu trúc từ tệp (`generateJsonFromAttachment` trong `geminiJson.ts`, dùng bởi `creditExtract.ts` và `docExtract.ts`) dùng `generateContent`.
-- Dữ liệu thật (báo cáo, khách hàng, KPI) **không** nhồi sẵn vào lời dặn mà AI tự gọi công cụ (function calling) khi cần; công cụ chạy trong trình duyệt bằng phiên Supabase của người dùng nên RLS vẫn áp dụng như mọi màn hình khác.
-
-Lịch sử: trước 2026-12-01 trình duyệt gọi thẳng Google với `?key=...` (khóa lộ trong bundle và tab Network). Commit `c6f89b5` chuyển sang proxy, gỡ `getGeminiApiKey`, `saveCustomGeminiApiKey`, `VITE_GEMINI_API_KEY` khỏi client và `.env.example`.
-
-## 2. Proxy `gemini-proxy` và khóa trong `SystemSecrets`
-
-Tệp: `supabase/functions/gemini-proxy/index.ts` (Deno), luật thuần ở `rules.ts`. Triển khai bằng `supabase functions deploy gemini-proxy`, **`verify_jwt` phải bật** (mặc định).
-
-Một endpoint, hai nhánh, phân biệt bằng query string:
-
-| Nhánh | Điều kiện | Xử lý |
-| :--- | :--- | :--- |
-| Proxy | có `model` hoặc `method` trên URL | Xác minh JWT (`admin.auth.getUser`) → `validateProxyTarget` (method thuộc `streamGenerateContent`/`generateContent`; tên model khớp `^[A-Za-z0-9._-]{1,80}$`, không phải `.`/`..`) → đọc khóa → `fetch` Google với header `x-goog-api-key`, stream nguyên `body` về client, gắn header `X-Gemini-Upstream: 1` |
-| Quản trị | không có query | Xác minh JWT → đọc `UserRoles.Role` → `canConfigureAiKey` (chỉ `master_admin`) → `body.action`: `status` (trả `{ ok, activated }`, đọc khóa bỏ qua cache) hoặc `activate` (kiểm định dạng `validateGeminiKeyInput`, gọi thử `GET /v1beta/models?pageSize=1` với Google, đạt mới `upsert` vào `SystemSecrets`) |
-
-Mã lỗi nhánh proxy (JSON `{ error: { code, message } }`):
-
-| HTTP | `code` | Ý nghĩa | Client xử lý (`openStream`) |
-| :--- | :--- | :--- | :--- |
-| 401 | `AUTH_REQUIRED` | JWT thiếu/hết hạn | Lỗi chặn, không thử model khác |
-| 400 | `INVALID_TARGET` | Tên model/method sai | Như lỗi 400 thường |
-| 428 | `GEMINI_NOT_CONFIGURED` | Chưa có khóa | Lỗi chặn, báo `MSG_GEMINI_NOT_CONFIGURED` (Master Admin vào Quản trị → Trợ lý AI) |
-| 500 | `PROXY_ERROR` | Lỗi trong function | Thử model kế tiếp |
-| khác | — | Mã của Google chuyển nguyên | `describeGeminiFailure` dịch sang tiếng Việt |
-
-404 mà **không** có `X-Gemini-Upstream: 1` và `code === 'NOT_FOUND'` nghĩa là function chưa deploy (client báo riêng, lỗi chặn); 404 từ Google nghĩa là model không còn.
-
-Đọc khóa (`readGeminiKey`): `SystemSecrets` trước, rỗng thì lấy biến môi trường `GEMINI_API_KEY` của function. Khóa khác rỗng được cache trong isolate 60 giây (`KEY_CACHE_TTL_MS`, `isKeyFresh`); `activate` ghi đè cache ngay.
-
-Bảng `SystemSecrets` (migration `86_system_secrets.sql`, rollback ở `supabase/rollbacks/86_system_secrets_rollback.sql`): cột `Key` (PK), `Value`, `UpdatedAt`, `UpdatedBy`. `REVOKE ALL ... FROM PUBLIC, anon, authenticated`, chỉ `GRANT` cho `service_role`, RLS bật và không có policy. Không client nào đọc được, kể cả Master Admin; trang quản trị chỉ biết "đã kích hoạt hay chưa". Test RLS: `systemSecretsRls.test.ts`.
+`ANTIGRAVITY_ALL_USERS=true` cho phép toàn bộ tài khoản đã đăng nhập. Nếu cấu hình theo tài khoản, Edge Function chỉ chuyển yêu cầu của `ANTIGRAVITY_OWNER_USER_ID`. Tài khoản ngoài phạm vi nhận HTTP 403. Cầu nối chọn mô hình từ `ANTIGRAVITY_MODEL` trên máy A.
 
 ## 3. Trang cấu hình `/admin/ai`
 
-| Phần | Tệp |
-| :--- | :--- |
-| Route | `src/App.tsx` (`<Route path="ai" ...>` trong khối admin, lazy `AiConfigView`) |
-| Mục menu | `src/lib/adminNav.ts`: `{ id: 'ai', label: 'Trợ lý AI', path: '/admin/ai', capability: 'ai.configure' }` |
-| Quyền | `src/lib/permissions.ts`: `'ai.configure': ['master_admin']`; `AiConfigView` kiểm `can('ai.configure')`. Ranh giới thật là `canConfigureAiKey` trong function |
-| Gọi máy chủ | `src/lib/api/aiConfigApi.ts`: `getAiActivationStatus()` / `activateAiKey(key)` qua `supabase.functions.invoke('gemini-proxy', { body })`; 404 → "Chưa triển khai Edge Function" |
-| Trạng thái | `src/hooks/useAiKeyConfig.ts` |
+Master Admin xem phạm vi cấp quyền Antigravity từ hành động `chat-provider`. Giao diện hiện trạng thái đang tải hoặc lỗi máy chủ.
 
-Luồng kiểu kích hoạt Office: đã có khóa thì chỉ hiện **Đã kích hoạt** và nút **Đổi khóa**, không bao giờ hiện lại khóa cũ.
+## 4. Hạn chờ và thời gian phản hồi
 
-## 4. Client `geminiClient.ts`: model, dự phòng, hạn chờ, ghi thời gian
-
-### 4.1 Danh sách model
-
-| Hằng | Giá trị |
-| :--- | :--- |
-| `DEFAULT_AI_MODEL` | `gemini-3.6-flash` |
-| `AVAILABLE_AI_MODELS` | 3.6 Flash, 3.8 Flash, 3.1 Flash Lite (ô chọn model trong `AiChatDialog`) |
-| `FALLBACK_AI_MODELS` | `gemini-3.6-flash` → `gemini-3.1-flash-lite` → `gemini-3.8-flash` |
-
-3.8 Flash bị xếp cuối vì đo ngày 09/11/2026 nó chưa trả lời sau 30 giây trong khi 3.6 Flash trả lời sau 1,2 giây (commit `074966a`). Model người dùng chọn tay luôn đứng đầu danh sách thử: `orderCandidateModels([model, ...FALLBACK_AI_MODELS])`, bỏ trùng.
-
-### 4.2 Thứ tự thử và bộ nhớ model (sống trong phiên trang)
-
-- `unavailableModels`: model trả **404** bị loại khỏi danh sách cho tới khi tải lại trang.
-- `slowModelsUntil`: model **quá hạn chờ** (fetch bị `AbortError` trước khi có header) bị xếp xuống cuối trong `SLOW_MODEL_PENALTY_MS` = 10 phút (commit `96eb301`).
-- Lỗi 429 (hết hạn mức), 5xx, 400... chỉ chuyển sang model kế tiếp trong lượt đó, **không** ghi nhớ, không phạt 10 phút.
-- `resetModelMemory()` xóa cả hai bộ nhớ (dùng trong test).
-- Lỗi chặn (`fatal`: chưa có khóa, phiên hết hạn, chưa deploy function) dừng ngay, không thử model khác.
-- Khi mọi model hỏng: nếu có `systemContext` thì thử `buildDirectSystemDataResponse` (trả lời đếm/liệt kê từ dữ liệu đã tải, gọi `onFallback`); không có thì ném `AiUnavailableError` với lý do đáng báo nhất (ưu tiên lỗi không phải 404).
-
-### 4.3 Hạn chờ, mức suy nghĩ
-
-| Điểm | Giá trị |
-| :--- | :--- |
-| Hạn chờ tới header đầu | `HEADER_TIMEOUT_MS` 30 s; `HEADER_TIMEOUT_WITH_FILES_MS` 90 s khi suy nghĩ sâu, có tệp đính kèm hoặc `docContext` > 2000 ký tự. Hạn chờ chỉ áp tới lúc có phản hồi, không cắt luồng trả lời dài |
-| `reasoningDepthFor` | `deep` khi câu hỏi chứa *phân tích, thẩm định, đánh giá, so sánh, có nên, đề xuất, tính toán, phương án, kịch bản, khả năng trả nợ, nhu cầu vốn*; còn lại `quick` |
-| `thinkingConfigFor` | `gemini-3*`: `thinkingLevel` `high`/`low`; `gemini-2.5*`: `thinkingBudget` `-1`/`0` |
-| `generationConfig` | `temperature: 0.4`, `maxOutputTokens` 8192 (deep) / 4096 |
-| 400 khi có `thinkingConfig` | Gửi lại đúng model đó không kèm thinking, ghi chú "gửi lại vì bị từ chối cấu hình suy nghĩ" |
-
-### 4.4 Ghi thời gian
-
-`streamGeminiContent` gọi `extras.onAttempt({ model, ms, outcome: 'ok'|'timeout'|'error', note })` cho từng lần thử. `useAiAssistant` gom lại và in một dòng `console.info` bằng `describeAiTiming` (`src/lib/ai/aiTiming.ts`), dạng `[AI] chuẩn bị … · Gemini trả chữ đầu sau … · tổng … · N tệp đính kèm · có/không gọi công cụ · model: A quá hạn chờ sau 30.0 giây → B trả lời sau 1.2 giây`. Dùng dòng này để biết chậm ở bước chuẩn bị, ở model nào, hay ở khâu viết câu trả lời.
+Đường chat giữ các hạn chờ trước header và giữa các sự kiện SSE trong `geminiClient.ts`. `describeAiTiming` ghi thời gian chuẩn bị, thời gian tới phần văn bản đầu tiên, tổng thời gian và các lần thử. Cầu nối dùng mô hình đã cấu hình trên máy A cho các lần thử.
 
 ## 5. Lời dặn hệ thống và ngữ cảnh (`systemContext`)
 
@@ -220,7 +126,7 @@ Các thẻ `AiKqkdImportCard`, `AiDisbursementImportCard` và `AiLoanTrackingImp
 
 | Tệp | Vai trò |
 | :--- | :--- |
-| `AiChatDialog.tsx` | Khung chat và `FloatingAiAssistantButton`; dùng trong `AppLayout`, `CorporateFinancialView`, `DispatchManagementView`, `StorageManagementView`. Lấy `currentPath`, `useOptionalModules()`, `role`; ô chọn model từ `AVAILABLE_AI_MODELS` |
+| `AiChatDialog.tsx` | Khung chat và `FloatingAiAssistantButton`; dùng trong `AppLayout`, `CorporateFinancialView`, `DispatchManagementView`, `StorageManagementView`. Lấy `currentPath`, `useOptionalModules()`, `role`; hiện Trợ lý Felix |
 | `AiConversation.tsx`, `AiComposer.tsx` | Danh sách tin, ô nhập và đính kèm tệp |
 | `AiMarkdownMessage.tsx` | Markdown tối giản (bảng, khối mã, sao chép); `joinMultilineMath` + `splitMathSegments` (`src/lib/ai/plainMath.ts`) tách công thức |
 | `MathFormula.tsx` + `mathFormula.css` | KaTeX tải lười lần đầu gặp công thức (gói `katex` riêng, không vào gói trang). Công thức trong dòng thêm `\displaystyle` để phân số không thu nhỏ (~70%). KaTeX lỗi hoặc chưa tải → hiện bản chữ thường `latexExpressionToPlain`. `dangerouslySetInnerHTML` chỉ nhận HTML do KaTeX dựng (`trust` mặc định tắt) |
@@ -245,11 +151,9 @@ Ví dụ thực tế: `bao-cao-no` (commit `e12c301`) và `thu-no-giai-ngan` (co
 
 - **Mock `ModulesContext` phải xuất cả `useOptionalModules`.** `AiChatDialog` (nằm trong `AppLayout`) gọi `useOptionalModules()`. Mock chỉ có `useModules` làm hỏng 46 ca `routing.test.tsx` và 1 ca `customerContextBarErrorIsolation.test.tsx` (47 ca) cho tới khi sửa ngày 2026-12-02 (commit `99a3c60`). Mẫu đúng: `{ useModules: () => value, useOptionalModules: () => value, ModulesProvider: ({ children }) => children }`.
 - **Cỡ tệp tri thức đo trên đĩa, có CRLF.** Bản trong git (LF) dưới giới hạn vẫn có thể đỏ trên Windows. Tháng 11/2026 `triThucGac` đỏ nhiều tuần vì lý do này. Sửa xong một tệp, đếm byte bằng `wc -c` trên chính máy Windows.
-- **Không bao giờ đưa khóa vào bundle.** Không thêm biến `VITE_GEMINI_*`, không gọi `generativelanguage.googleapis.com` từ `src/`, không ghi khóa vào `localStorage`. Kiểm sau build: quét `dist/` không có `generativelanguage.googleapis.com`. Khóa cũ từng lộ cần thu hồi trên Google AI Studio.
 - **Không cho client đọc `SystemSecrets`.** Không thêm policy, không `GRANT` cho `authenticated`; trang quản trị chỉ cần `activated: boolean`.
 - **Ma trận quyền ở hai nơi.** `ai.configure` trong `permissions.ts` chỉ bật/tắt giao diện; ranh giới thật là `canConfigureAiKey` trong function. Đổi thì đổi cả hai.
 - **Quyền công cụ dữ liệu theo module, không theo vai trò.** Thêm công cụ mới thì vừa không khai báo khi thiếu quyền, vừa kiểm lại trong handler. Dữ liệu vẫn đi qua RLS của người dùng; không dùng RPC `SECURITY DEFINER` để "đọc hộ" AI.
-- **Phạt 10 phút chỉ cho quá hạn chờ.** 429 không được ghi nhớ; nếu muốn né model hết hạn mức thì phải thêm logic, đừng tưởng đã có.
 - **Thêm công cụ làm chậm.** Mỗi lượt gọi công cụ gửi lại toàn bộ lời dặn và tệp; đó là lý do công cụ tri thức chỉ khai báo khi câu hỏi có dấu hiệu hỏi về hệ thống.
 - **Không nhầm Trung tâm báo cáo với BCTC doanh nghiệp.** BCTC mẫu `sample_corporate_01` từng bị bơm vào khi hỏi KQKD đơn vị; giờ trên trang báo cáo chỉ nạp BCTC khi câu hỏi nhắc rõ BCTC/B01/B02/doanh nghiệp.
 - **Ba chỗ kể tab phải khớp nhau:** mục 13 của `SYSTEM_INSTRUCTION`, chú thích trang báo cáo trong `streamGeminiContent` và `moTa` của `trung-tam-bao-cao.md`. Đã đồng bộ 6 tab ngày 02/12/2026; thêm tab thì sửa cả ba. Sửa `moTa` nhớ kiểm lại giới hạn 3584 byte tính theo CRLF.
@@ -258,7 +162,7 @@ Ví dụ thực tế: `bao-cao-no` (commit `e12c301`) và `thu-no-giai-ngan` (co
 
 | Tệp | Hàm / hằng chính |
 | :--- | :--- |
-| `supabase/functions/gemini-proxy/index.ts` | `Deno.serve`, `readGeminiKey` (cache 60 s, dự phòng env `GEMINI_API_KEY`), `verifyKeyWithGoogle`; nhánh proxy và nhánh `status`/`activate` |
+| `supabase/functions/gemini-proxy/index.ts` | Xác thực JWT, kiểm tra phạm vi và chuyển tiếp Antigravity |
 | `supabase/functions/gemini-proxy/rules.ts` | `GEMINI_KEY_SECRET_NAME`, `validateProxyTarget`, `buildUpstreamGeminiUrl`, `validateGeminiKeyInput`, `canConfigureAiKey`, `isKeyFresh` |
 | `supabase/migrations/86_system_secrets.sql` | Bảng `SystemSecrets`, revoke `anon`/`authenticated` |
 | `supabase/migrations/63_ai_bo_nho_tra_loi.sql` | Bảng `AiAnswerCache` |
@@ -281,7 +185,7 @@ Ví dụ thực tế: `bao-cao-no` (commit `e12c301`) và `thu-no-giai-ngan` (co
 | `src/lib/modules.ts` | `canOpenScreen` (`reports` = `credit` hoặc `tools`), `canOpenPath` |
 | `src/context/ModulesContext.tsx` | `useOptionalModules`, `useModules` |
 | `src/hooks/useAiAssistant.ts` | Luồng gửi câu hỏi, cache dùng chung, ghi thời gian |
-| `src/components/ai/AiChatDialog.tsx` | Khung chat, chọn model |
+| `src/components/ai/AiChatDialog.tsx` | Khung chat |
 | `src/components/ai/MathFormula.tsx` | Vẽ KaTeX tải lười |
 | `src/lib/api/aiConfigApi.ts`, `src/hooks/useAiKeyConfig.ts`, `src/components/views/AiConfigView.tsx` | Trang `/admin/ai` |
 | `src/lib/ai/__tests__/` | `triThucGac`, `docBaoCaoHeThong`, `geminiRequest`, `geminiTools`, `geminiProxyClient`, `toolLoop`, `traCuuKhachHang`, `systemContext`, `aiTiming` |
