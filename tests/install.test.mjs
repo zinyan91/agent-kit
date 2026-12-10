@@ -37,6 +37,8 @@ after(() => fs.rmSync(nha, { recursive: true, force: true }));
 test('cài lần đầu: nối skill, luật, hook; không đụng lệnh /fp của công cụ khác', () => {
   const kq = chay();
   assert.equal(kq.status, 0, kq.stderr + kq.stdout);
+  assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'tin-dung')));
+  assert.equal(chay('--ca-hai').status, 0);
   assert.ok(laJunction(trongNha('.claude', 'skills', 'tin-dung')));
   assert.ok(fs.existsSync(trongNha('.claude', 'skills', 'tin-dung', 'SKILL.md')));
   assert.ok(laJunction(trongNha('.gemini', 'config', 'skills', 'writing')));
@@ -208,6 +210,7 @@ test('Superpowers chỉ gọi CLI chính thức khi cài với --superpowers', (
   chayGia('--go', '--superpowers');
   assert.ok(!fs.existsSync(nhatKy));
   chayGia('--superpowers');
+  chayGia('--superpowers', '--bo-superpowers');
   chayGia();
   assert.deepEqual(fs.readFileSync(nhatKy, 'utf8').trim().split(/\r?\n/), [
     'claude plugin install superpowers@claude-plugins-official --scope user',

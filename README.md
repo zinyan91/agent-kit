@@ -22,7 +22,8 @@ npx -y github:zinyan91/agent-kit
 ```
 
 Lệnh này tải kit về `%USERPROFILE%\.agent-kit`, nối skill cho ba công cụ, nạp luật, đặt git hook và cài
-plugin Claude (nếu máy có lệnh `claude`). Không muốn nhóm skill riêng (`tin-dung`):
+plugin Claude (nếu máy có lệnh `claude`). Trình cài hỏi có thêm skill riêng `tin-dung` và Superpowers
+khi chạy trong terminal tương tác. Lệnh sau chọn bộ skill chung:
 
 ```powershell
 npx -y github:zinyan91/agent-kit --chi-chung
@@ -55,10 +56,16 @@ do nó tạo: gặp xung đột thì dừng và báo. Bản cũ nó thay thế �
 
 Máy dùng chỉ nhận những gì đã push. Sửa xong ở đây thì commit và `git push`.
 
-Khi cài kit trong terminal tương tác, trình cài hỏi có cài thêm Superpowers không. Nhập `y` hoặc `có`
-để cài, hoặc nhấn Enter để bỏ qua. Cập nhật nền và các lần chạy không tương tác mặc định bỏ qua.
-Cờ `--superpowers` cài plugin ngay trong lần chạy đó và có thể dùng cùng
-`--chi-chung` hoặc `--ca-hai`. Trình cài dùng marketplace chính thức của Claude Code và Codex,
+Khi cài trên máy mới, cả hai lựa chọn đều mặc định bỏ qua. Với `tin-dung`, nhấn Enter giữ lựa chọn
+đã lưu nếu từng cài kit. Superpowers được chọn theo từng lần chạy.
+
+Khi người dùng nhờ cài kit trong chat Codex, Claude Code hoặc Antigravity, agent hỏi ngay trong chat
+những lựa chọn người dùng chưa nêu. Sau khi người dùng trả lời, truyền cả hai cờ tương ứng để trình
+cài không hỏi lại: `--ca-hai` hoặc `--chi-chung` cho `tin-dung`, `--superpowers` hoặc
+`--bo-superpowers` cho Superpowers. Cả `npx` và `install.mjs` nhận các cờ này. Cập nhật nền giữ
+lựa chọn `tin-dung` đã lưu và bỏ qua Superpowers.
+
+Trình cài dùng marketplace chính thức của Claude Code và Codex,
 còn Antigravity dùng plugin từ repo Superpowers qua `agy`. Nếu thiếu CLI, trình cài báo bỏ qua
 công cụ đó. Nếu chỉ dùng Codex App, có thể cài từ mục Plugins trong app.
 Việc cập nhật và gỡ Superpowers do từng công cụ quản lý.

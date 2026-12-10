@@ -15,7 +15,12 @@ import { moRong, hienTrang, taoJunction, goJunction, catVaoKhoLuu, nhaNguoiDung,
 const KIT = path.dirname(fileURLToPath(import.meta.url));
 const NGAN_SACH_LUAT = 200;
 const cheDo = process.argv.includes('--kiem') ? 'kiem' : process.argv.includes('--go') ? 'go' : 'cai';
-const chiChung = process.argv.includes('--chi-chung') ? true : process.argv.includes('--ca-hai') ? false : docTrangThai().chiChung;
+const chiChungDaLuu = docTrangThai().chiChung;
+const hoiTrongTerminal = cheDo === 'cai' && process.stdin.isTTY && process.stdout.isTTY;
+const chiChung = process.argv.includes('--chi-chung') ? true
+  : process.argv.includes('--ca-hai') ? false
+    : hoiTrongTerminal ? !(await hoiCoKhong('Cài thêm skill tin-dung?', !chiChungDaLuu))
+      : chiChungDaLuu;
 const cauHinh = JSON.parse(fs.readFileSync(path.join(KIT, 'kit.json'), 'utf8'));
 const THU_MUC_SKILL = path.join(KIT, 'skills');
 const THU_MUC_LUAT = path.join(KIT, 'rules');
@@ -188,21 +193,19 @@ function go() {
   }
 }
 
-async function hoiCaiSuperpowers() {
-  if (process.argv.includes('--superpowers')) return true;
-  if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
-
-  const cauHoi = 'Cài thêm Superpowers? [y/N] ';
-  const giaoDien = createInterface({ input: process.stdin, output: process.stdout, prompt: cauHoi });
+async function hoiCoKhong(cauHoi, macDinh = false) {
+  const prompt = `${cauHoi} ${macDinh ? '[Y/n]' : '[y/N]'} `;
+  const giaoDien = createInterface({ input: process.stdin, output: process.stdout, prompt });
   try {
     giaoDien.prompt();
     for await (const dong of giaoDien) {
       const traLoi = dong.trim().toLowerCase();
+      if (traLoi === '') return macDinh;
       if (['y', 'yes', 'c', 'có', 'co'].includes(traLoi)) return true;
-      if (['', 'n', 'no', 'k', 'không', 'khong'].includes(traLoi)) return false;
+      if (['n', 'no', 'k', 'không', 'khong'].includes(traLoi)) return false;
       giaoDien.prompt();
     }
-    return false;
+    return macDinh;
   } finally {
     giaoDien.close();
   }
@@ -238,7 +241,8 @@ function caiSuperpowers() {
   }
 }
 
-const chonSuperpowers = cheDo === 'cai' && await hoiCaiSuperpowers();
+const chonSuperpowers = cheDo === 'cai' && !process.argv.includes('--bo-superpowers')
+  && (process.argv.includes('--superpowers') || (hoiTrongTerminal && await hoiCoKhong('Cài thêm Superpowers?')));
 ({ kiem, cai, go })[cheDo]();
 if (chonSuperpowers) caiSuperpowers();
 if (loi.length) {

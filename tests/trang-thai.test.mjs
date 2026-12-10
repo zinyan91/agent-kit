@@ -14,7 +14,7 @@ before(async () => {
 after(() => fs.rmSync(nha, { recursive: true, force: true }));
 
 test('chưa có tệp trạng thái thì trả mặc định', () => {
-  assert.deepEqual(tt.docTrangThai(), { chiChung: false, lanKiemCuoi: null, ketQuaCuoi: null });
+  assert.deepEqual(tt.docTrangThai(), { chiChung: true, lanKiemCuoi: null, ketQuaCuoi: null });
 });
 
 test('ghi một phần giữ các trường khác', () => {
@@ -26,5 +26,5 @@ test('ghi một phần giữ các trường khác', () => {
 
 test('tệp hỏng thì coi như chưa có, không ném lỗi', () => {
   fs.writeFileSync(path.join(nha, '.agent-kit-may.json'), '{hong');
-  assert.deepEqual(tt.docTrangThai(), { chiChung: false, lanKiemCuoi: null, ketQuaCuoi: null });
+  assert.deepEqual(tt.docTrangThai(), { chiChung: true, lanKiemCuoi: null, ketQuaCuoi: null });
 });

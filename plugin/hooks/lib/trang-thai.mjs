@@ -4,7 +4,7 @@ import os from 'node:os';
 
 const nhaNguoiDung = () => process.env.AGENT_KIT_NHA || os.homedir();
 
-const MAC_DINH = { chiChung: false, lanKiemCuoi: null, ketQuaCuoi: null };
+const MAC_DINH = { chiChung: true, lanKiemCuoi: null, ketQuaCuoi: null };
 
 export const tepTrangThai = () => path.join(nhaNguoiDung(), '.agent-kit-may.json');
 
