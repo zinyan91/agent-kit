@@ -55,7 +55,9 @@ do nó tạo: gặp xung đột thì dừng và báo. Bản cũ nó thay thế �
 
 Máy dùng chỉ nhận những gì đã push. Sửa xong ở đây thì commit và `git push`.
 
-Superpowers mặc định tắt. Cờ `--superpowers` chỉ áp dụng cho lần cài hiện tại và có thể dùng cùng
+Khi cài kit trong terminal tương tác, trình cài hỏi có cài thêm Superpowers không. Nhập `y` hoặc `có`
+để cài, hoặc nhấn Enter để bỏ qua. Cập nhật nền và các lần chạy không tương tác mặc định bỏ qua.
+Cờ `--superpowers` cài plugin ngay trong lần chạy đó và có thể dùng cùng
 `--chi-chung` hoặc `--ca-hai`. Trình cài dùng marketplace chính thức của Claude Code và Codex,
 còn Antigravity dùng plugin từ repo Superpowers qua `agy`. Nếu thiếu CLI, trình cài báo bỏ qua
 công cụ đó. Nếu chỉ dùng Codex App, có thể cài từ mục Plugins trong app.

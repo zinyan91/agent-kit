@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { lapKeHoach, timJunctionMoCoi, quyetDinhThuMucLuat, chonSkill } from './lib/ke-hoach.mjs';
 import { layVungMoc, thayVungMoc } from './lib/moc.mjs';
@@ -187,6 +188,26 @@ function go() {
   }
 }
 
+async function hoiCaiSuperpowers() {
+  if (process.argv.includes('--superpowers')) return true;
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
+
+  const cauHoi = 'Cài thêm Superpowers? [y/N] ';
+  const giaoDien = createInterface({ input: process.stdin, output: process.stdout, prompt: cauHoi });
+  try {
+    giaoDien.prompt();
+    for await (const dong of giaoDien) {
+      const traLoi = dong.trim().toLowerCase();
+      if (['y', 'yes', 'c', 'có', 'co'].includes(traLoi)) return true;
+      if (['', 'n', 'no', 'k', 'không', 'khong'].includes(traLoi)) return false;
+      giaoDien.prompt();
+    }
+    return false;
+  } finally {
+    giaoDien.close();
+  }
+}
+
 function caiSuperpowers() {
   const lenhCai = [
     ['Claude Code', 'claude', 'plugin', 'install', 'superpowers@claude-plugins-official', '--scope', 'user'],
@@ -217,8 +238,9 @@ function caiSuperpowers() {
   }
 }
 
+const chonSuperpowers = cheDo === 'cai' && await hoiCaiSuperpowers();
 ({ kiem, cai, go })[cheDo]();
-if (cheDo === 'cai' && process.argv.includes('--superpowers')) caiSuperpowers();
+if (chonSuperpowers) caiSuperpowers();
 if (loi.length) {
   console.error(`\n${loi.length} vấn đề:\n${loi.map((l) => `  ! ${l}`).join('\n')}`);
   process.exit(1);
