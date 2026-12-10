@@ -27,11 +27,13 @@ Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom các t
 | Báo cáo nợ (`debt`) | File Excel nợ nhóm người dùng nạp, mỗi kỳ một bản | `src/lib/debtReport/*` |
 | Thu nợ giải ngân (`disbursement`) | File Excel thu nợ giải ngân nạp theo kỳ | `src/lib/disbursementReport/*` |
 | Kết quả kinh doanh (`kqkd`) | Bảng nhập tay, lưu một bản chung | `src/lib/businessResult/*` |
-| Theo dõi khoản vay và lãi suất (`loan-tracking`) | File Excel lưu theo ngày chốt, chỉ Admin và SRBO xem và nạp | `src/lib/loanTracking/parseWorkbook.ts` |
+| Theo dõi khoản vay và lãi suất (`loan-tracking`) | File Excel nạp qua Felix theo ngày nạp giờ Việt Nam. Chỉ Admin và SRBO xem và nạp | `src/lib/loanTracking/parseWorkbook.ts` |
 
 Tab KQKD được giữ sau lần mở đầu tiên để bảo toàn phần đang sửa khi chuyển tab.
 
 Tab theo dõi khoản vay dùng mã đơn vị và số tài khoản để kiểm tra trùng trong từng file. Đối chiếu CIF với `MANV_QLTK` ở báo cáo Thu nợ giải ngân kỳ mới nhất. Một CIF có nhiều mã thì để trống. Khách hàng có cột `Customers.OfficerCode` để lưu mã CBQL. Tra tên từ `LoanOfficers`. Cột `UDF_QLTK` là CIF quản lý, lưu độc lập ở `Customers.ManagerCif` và tra tên qua `LoanOfficers` kể cả khi cán bộ chưa có tài khoản. Quyền hồ sơ vẫn dựa trên `Customers.OwnerId`. Liên kết KUNN đã duyệt theo Ghi chú và CIF lưu trong `LoanTrackingKunnLinks` theo kỳ, đơn vị và tài khoản. Khi đọc, đối chiếu lại CIF của dòng báo cáo và khách hàng của KUNN. Chỉ Admin và SRBO đọc bảng liên kết. Số KUNN được hiển thị, tìm kiếm và xuất Excel.
+
+Felix xem trước số khoản vay rồi chờ người dùng lưu. Nếu đã có báo cáo cùng ngày nạp, Felix yêu cầu xác nhận trước khi thay thế. Mục Kỳ đã nạp hiện ngày từ `UploadedAt` và giữ khóa kỳ để đọc liên kết KUNN. Bảng và Excel hiện dư nợ quy đổi và tên cán bộ, dùng mã nếu chưa tra được tên.
 
 Bảng khoản vay và file Excel tô ngày đáo hạn, ngày điều chỉnh lãi và ngày đến hạn kỳ sau theo số ngày còn lại tới mốc 30, 15, 5 và 0. File xuất theo bộ lọc hiện hành và kèm một sheet tổng hợp theo cán bộ.
 
