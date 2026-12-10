@@ -48,11 +48,19 @@ do nó tạo: gặp xung đột thì dừng và báo. Bản cũ nó thay thế �
 |---|---|
 | `node install.mjs` | Nối mọi thứ: junction skill, luật cho Codex và Antigravity, git hook, `~/.agent-kit`, plugin Claude |
 | `node install.mjs --chi-chung` / `--ca-hai` | Như trên, bỏ hoặc lấy lại nhóm skill riêng; lựa chọn được nhớ cho các lần sau |
+| `node install.mjs --superpowers` | Cài thêm plugin Superpowers chính thức cho các công cụ có CLI trong PATH |
 | `node install.mjs --kiem` | Chỉ đọc; báo chỗ đứt, luật cũ, hook chưa đặt, plugin chưa bật, luật vượt 200 dòng |
 | `node install.mjs --go` | Gỡ mọi thứ kit đã tạo (giữ `~/.agent-kit`) |
 | `npm test` | Test toàn bộ, không đụng máy thật |
 
 Máy dùng chỉ nhận những gì đã push. Sửa xong ở đây thì commit và `git push`.
+
+Superpowers mặc định tắt. Cờ `--superpowers` chỉ áp dụng cho lần cài hiện tại và có thể dùng cùng
+`--chi-chung` hoặc `--ca-hai`. Trình cài dùng marketplace chính thức của Claude Code và Codex,
+còn Antigravity dùng plugin từ repo Superpowers qua `agy`. Nếu thiếu CLI, trình cài báo bỏ qua
+công cụ đó. Nếu chỉ dùng Codex App, có thể cài từ mục Plugins trong app.
+Việc cập nhật và gỡ Superpowers do từng công cụ quản lý.
+[Hướng dẫn chính thức của Superpowers](https://github.com/obra/superpowers#installation).
 
 ## Mỗi công cụ nhận gì
 

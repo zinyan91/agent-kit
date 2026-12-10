@@ -187,7 +187,38 @@ function go() {
   }
 }
 
+function caiSuperpowers() {
+  const lenhCai = [
+    ['Claude Code', 'claude', 'plugin', 'install', 'superpowers@claude-plugins-official', '--scope', 'user'],
+    ['Codex', 'codex', 'plugin', 'add', 'superpowers@openai-curated'],
+    ['Antigravity', 'agy', 'plugin', 'install', 'https://github.com/obra/superpowers'],
+  ];
+  const windows = process.platform === 'win32';
+  const thuMucPath = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+  for (const [ten, lenh, ...doiSo] of lenhCai) {
+    if (windows && !thuMucPath.some((thuMuc) => ['.exe', '.cmd', '.bat', '.com'].some((duoi) =>
+      fs.statSync(path.join(thuMuc.replace(/^"|"$/g, ''), lenh + duoi), { throwIfNoEntry: false })?.isFile(),
+    ))) {
+      bao(`  bỏ qua Superpowers cho ${ten}: không thấy lệnh ${lenh} trong PATH`);
+      continue;
+    }
+    try {
+      // Các đối số cố định; dùng shell trên Windows để chạy cả CLI dạng .cmd.
+      execFileSync(lenh, doiSo, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: windows });
+      bao(`+ plugin Superpowers → ${ten}`);
+    } catch (e) {
+      if (e.code === 'ENOENT') {
+        bao(`  bỏ qua Superpowers cho ${ten}: không thấy lệnh ${lenh} trong PATH`);
+        continue;
+      }
+      const chiTiet = String(e.stderr || e.stdout || e.message).trim();
+      loi.push(`cài Superpowers cho ${ten} lỗi: ${chiTiet} — chạy tay: ${[lenh, ...doiSo].join(' ')}`);
+    }
+  }
+}
+
 ({ kiem, cai, go })[cheDo]();
+if (cheDo === 'cai' && process.argv.includes('--superpowers')) caiSuperpowers();
 if (loi.length) {
   console.error(`\n${loi.length} vấn đề:\n${loi.map((l) => `  ! ${l}`).join('\n')}`);
   process.exit(1);

@@ -10,11 +10,12 @@ const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let nha;
 let gitCauHinh;
 
-const chay = (...doiSo) =>
+const chayVoiMoiTruong = (moiTruong, ...doiSo) =>
   spawnSync(process.execPath, [path.join(KIT, 'install.mjs'), ...doiSo], {
     encoding: 'utf8',
-    env: { ...process.env, AGENT_KIT_NHA: nha, GIT_CONFIG_GLOBAL: gitCauHinh, AGENT_KIT_KHO_LUU: path.join(nha, 'kho-luu'), AGENT_KIT_TEN_MAY: 'JINGYUE', AGENT_KIT_BO_PLUGIN: '1' },
+    env: { ...process.env, AGENT_KIT_NHA: nha, GIT_CONFIG_GLOBAL: gitCauHinh, AGENT_KIT_KHO_LUU: path.join(nha, 'kho-luu'), AGENT_KIT_TEN_MAY: 'JINGYUE', AGENT_KIT_BO_PLUGIN: '1', ...moiTruong },
   });
+const chay = (...doiSo) => chayVoiMoiTruong({}, ...doiSo);
 const trongNha = (...p) => path.join(nha, ...p);
 const laJunction = (p) => fs.lstatSync(p).isSymbolicLink();
 
@@ -179,4 +180,38 @@ test('--go gỡ junction, vùng mốc và hooksPath; giữ phần tự viết', 
   assert.ok(fs.existsSync(path.join(KIT, 'skills', 'tin-dung', 'SKILL.md')));
   assert.equal(fs.readFileSync(trongNha('.codex', 'AGENTS.md'), 'utf8'), 'Luật riêng tự viết\n');
   assert.doesNotMatch(fs.readFileSync(gitCauHinh, 'utf8'), /hooksPath/);
+});
+
+test('Superpowers chỉ gọi CLI chính thức khi cài với --superpowers', () => {
+  const bin = trongNha('bin');
+  const nhatKy = trongNha('superpowers.log');
+  const windows = process.platform === 'win32';
+  fs.mkdirSync(bin);
+  for (const lenh of ['claude', 'codex', 'agy']) {
+    const tep = windows ? `${lenh}.cmd` : lenh;
+    const noiDung = windows
+      ? `@echo off\r\necho ${lenh} %*>>"%AGENT_KIT_TEST_LOG%"\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' "${lenh} $*" >> "$AGENT_KIT_TEST_LOG"\n`;
+    fs.writeFileSync(path.join(bin, tep), noiDung, { mode: 0o755 });
+  }
+  const bienPath = Object.keys(process.env).find((ten) => ten.toUpperCase() === 'PATH') ?? 'PATH';
+  const moiTruong = {
+    [bienPath]: [bin, process.env[bienPath]].join(path.delimiter),
+    AGENT_KIT_TEST_LOG: nhatKy,
+  };
+  const chayGia = (...doiSo) => {
+    const kq = chayVoiMoiTruong(moiTruong, ...doiSo);
+    assert.equal(kq.status, 0, kq.stderr + kq.stdout);
+  };
+  chayGia();
+  chayGia('--kiem', '--superpowers');
+  chayGia('--go', '--superpowers');
+  assert.ok(!fs.existsSync(nhatKy));
+  chayGia('--superpowers');
+  chayGia();
+  assert.deepEqual(fs.readFileSync(nhatKy, 'utf8').trim().split(/\r?\n/), [
+    'claude plugin install superpowers@claude-plugins-official --scope user',
+    'codex plugin add superpowers@openai-curated',
+    'agy plugin install https://github.com/obra/superpowers',
+  ]);
 });
