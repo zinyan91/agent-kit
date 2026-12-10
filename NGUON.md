@@ -20,6 +20,7 @@ bản gốc: đọc bản mới ở commit mới, rồi sửa tay skill của ki
 |---|---|---|
 | `tin-dung`, `document-formatting` | `D:\CustomerManager\.agents\skills` (bản `.claude/skills/tin-dung` giống hệt) | 29/09/2026 |
 | `nha-anh-chatgpt`, `codex-with-chatgpt` | `~/.codex/skills` | 29/09/2026 |
+| `ui-ux-pro-max` | Bản có sẵn ở `~/.agents/skills/ui-ux-pro-max`, từ [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (MIT, kèm `LICENSE`). Giữ dữ liệu và script Python, chỉnh đường dẫn ví dụ để chạy từ thư mục skill. | 07/12/2026 |
 
 `fp` (gộp từ `~/.claude/commands/fp.md` + `~/.codex/prompts/fp.md` ngày 29/09/2026) đã bỏ ngày 30/10/2026:
 bản Family Photos trên máy JINGYUE không còn `~/.fp/xem.ps1` mà skill gọi. Kit cũng thôi xoá hai tệp lệnh đó.
