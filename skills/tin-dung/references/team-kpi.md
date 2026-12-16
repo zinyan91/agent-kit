@@ -37,16 +37,15 @@ nằm trong hàm SQL `SECURITY DEFINER` ở schema `app_team`, client chỉ ki�
 | Route | View | Ai dùng | Nội dung |
 | :--- | :--- | :--- | :--- |
 | `/admin/teams` | `AdminTeamsView` | Master Admin (`team.manage`) | Chọn team, bảng thành viên (`TeamMembersTable`), form tạo team và gán thành viên/Leader (`TeamManagementForms`) |
-| `/admin/kpi` | `AdminKpiDataView` | Master Admin (`team.manage`) | `KpiTargetsWorkspace` với `manage` và `viewTeam`: tạo kỳ, giao/phân bổ chỉ tiêu, kết quả, nhập Excel, chốt/mở kỳ |
-| `/team-kpi` | `TeamKpiView` → `TeamKpiDashboard` | Mọi người có module `credit` | Báo cáo KPI tháng/lũy kế năm và Báo cáo tiến độ của team |
+| `/admin/kpi` | `AdminKpiDataView` | Admin và SRBO (`report.editAll`) | `KpiTargetsWorkspace` với `manage` và `viewTeam`: tạo kỳ, giao/phân bổ chỉ tiêu, kết quả, nhập Excel, chốt/mở kỳ |
+| `/team-kpi` | `TeamKpiView` → `TeamKpiDashboard` | Admin và SRBO | Báo cáo KPI tháng/lũy kế năm và Báo cáo tiến độ của team |
 | `/kpi-forecast` | `KpiForecastView` (hai tab: `KpiForecastPanel`, `KpiCampaignPanel`) | Module `credit` | Máy tính điểm/thưởng nhập tay, tab "Dự báo KPI RBO, CSO" và tab "KPI theo đợt" (`?tab=dot`); không đọc dữ liệu team |
 | `/kpi-dot` | Chuyển hướng sang `/kpi-forecast?tab=dot` | Module `credit` | Giữ để đường dẫn cũ không gãy |
 
-- `team.manage` trong `src/lib/permissions.ts` chỉ cấp cho `master_admin`. `adminNav.ts` gắn capability này
-  cho hai mục `teams` và `kpi`. Hai view tự kiểm `can('team.manage')` lần nữa.
-- Ở DB, `app_team.can_manage_teams()` = tài khoản không bị khóa + `has_module('credit')` + `is_master_admin()`.
-  Tạo team, gán thành viên, tạo kỳ, giao ngân sách team, công bố số liệu, chốt/mở kỳ đều đi qua hàm này.
-- `/team-kpi`, `/kpi-forecast`, `/loan-progress` cùng nằm trong nhóm menu phụ Tổng quan (từ 03/12/2026 KPI theo đợt là tab trong Dự báo KPI, không còn mục menu riêng)
+- Trên reports.felixhome.tech, chỉ Admin mở nhóm Quản trị và quản lý team tại `/admin/teams` (`team.manage`).
+  Admin và SRBO mở Dữ liệu KPI, Nhân sự, Team & KPI và Báo cáo tiến độ (`/loan-progress`).
+  Quyền quản lý KPI của SRBO theo migration `20261216081611_report_staff_directory.sql` không cấp quyền quản lý thành viên team.
+- CRM giữ Dự báo KPI tại `/kpi-forecast` thành mục riêng trên thanh bên
   (`workspaceNavigation.ts`) và chỉ mở khi có module `credit` (`modules.ts`).
 - Vai trò team **không** đổi vai trò hệ thống. Master Admin được gán làm thành viên vẫn là Master Admin.
 
