@@ -44,6 +44,9 @@ Mô hình quyền là **ba vai + quyền sở hữu dữ liệu**, cài ở tầ
 
 ## 2. Ràng buộc dữ liệu trên hồ sơ (`customerValidation.ts`)
 
+Trợ lý AI đối chiếu họ tên đầy đủ trong phạm vi đang xem. Khi trùng tên, cần thông tin định danh khớp duy nhất. Trợ lý giữ nguyên hồ sơ đã có CIF, chỉ điền trường trống khi chưa có CIF và đề xuất tạo mới nếu chưa có khách hàng. Trợ lý kiểm tra lại khi người dùng xác nhận. Luồng này dùng `customerIntake.ts` và `aiCustomerApi.ts`. Biểu mẫu nhập tay vẫn yêu cầu CIF.
+
+
 Nguyên tắc gốc: **mỗi thông tin nghiệp vụ có cột riêng**, không nhét vào `Note`. Type `Customer` (`src/types/index.ts`) đã có cột riêng cho CCCD, điện thoại, số tài khoản, thông tin KHLQ/bảo lãnh, thu nhập… — nhét dữ liệu có cấu trúc vào ghi chú tự do là mất khả năng kiểm tra và tra cứu.
 
 Kiểm tra số liệu chạy **hai tầng, cả hai đều cần**:
