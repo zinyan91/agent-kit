@@ -173,7 +173,7 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 
 ## 9. Trợ lý AI đọc báo cáo
 
-Bảng chi tiết và Excel chỉ hiện ngày chốt mới nhất mỗi tháng. Felix lưu từng ngày và chỉ thay các chỉ tiêu được nhập lại cùng ngày. Biểu đồ tuần so từng mốc trong 7 ngày đến ngày chốt mới nhất với mốc có số liệu liền trước của chỉ tiêu. Biểu đồ tháng so các mốc trên bảng chi tiết. Felix đọc cùng các chênh lệch qua businessResult/comparison.ts.
+Bảng chi tiết và Excel chỉ hiện ngày chốt mới nhất mỗi tháng. Felix lưu từng ngày và chỉ thay các chỉ tiêu được nhập lại cùng ngày. Biểu đồ tuần chỉ so các mốc có số liệu từ thứ Hai đến hết thứ Sáu của tuần hiện tại, đến ngày hôm nay. Biểu đồ tháng hiển thị tối đa ba tháng tính đến tháng có ngày chốt mới nhất, từ cũ đến mới. Mỗi tháng so với tháng liền trước, bỏ qua nếu thiếu số liệu ở một trong hai mốc. Felix đọc cùng các chênh lệch qua businessResult/comparison.ts.
 
 Felix nhận một hoặc nhiều CSV/Excel KQKD qua `businessResult/chatImport.ts`. Nhóm tệp theo ngày chốt và báo trùng loại trong cùng kỳ. Chỉ lưu các chỉ tiêu có trong bản xem trước khi người dùng chọn lưu. Felix cũng nhận LN003 và báo cáo Theo dõi khoản vay.
 
