@@ -439,6 +439,14 @@ Người dùng chọn **đánh dấu tái tục bằng tay**, dư nợ cũ giữ
 - **Nhãn** (`hdtdStatusLabel(lifecycle, activeKunnCount, renewed)`): HĐTD bị tái tục chưa đóng →
   "ĐÃ TÁI TỤC · CÒN DƯ NỢ" / "ĐÃ TÁI TỤC"; nhãn này thắng nhãn hết hiệu lực.
 
+### Gia hạn sau tái đánh giá
+
+Tái tục tạo HĐTD mới. Gia hạn phê duyệt giữ nguyên HĐTD, ngày hết hiệu lực, hạn mức, các KUNN và tài sản. Ví dụ HĐTD 24 tháng có thể chỉ được phê duyệt 12 tháng ban đầu. Khi tái đánh giá, chọn gia hạn HĐTD hiện hữu hoặc sửa đổi, bổ sung HĐTD. Trường hợp thứ hai phải ghi số văn bản.
+
+- `CreditContracts.InitialApprovalEndDate` là hạn phê duyệt ban đầu. Để trống nếu hồ sơ chưa có thông tin.
+- `ApprovalExtensions` lưu từng lần theo thứ tự, gồm hình thức, ngày tái đánh giá, hạn mới và số văn bản. Hạn mới phải sau hạn đang áp dụng và tối đa bằng ngày hết hiệu lực HĐTD. Chỉ gia hạn hợp đồng còn hiệu lực, chưa tất toán và chưa được tái tục.
+- `approvalEnd` trong `src/lib/approvalExtension.ts` lấy hạn tại ngày cần xét. Quá hạn phê duyệt chỉ cảnh báo trên HĐTD và GNN. Các điều kiện giải ngân khác vẫn áp dụng.
+
 ### Màn Quản lý khoản vay (từ 11/11/2026)
 
 - Danh sách GNN **mặc định chỉ hiện KUNN đang vay** (`showSettledKunn = false` trong
