@@ -27,15 +27,15 @@ Nguồn sự thật là **CODE**. Tài liệu này gấp lại các mục liên 
 
 Trước đây mỗi component tự quyết định màu bằng `isLight ? 'bg-white…' : 'bg-slate-900…'` — rải khắp hàng chục file, cộng chuỗi class truyền qua props và nhiều dòng `!important` để vá tương phản. Đổi diện mạo là phép nhân theo số file; tương phản WCAG phải sửa ở từng lớp Tailwind. Lớp token gom màu về **một chỗ**: đổi một biến, cả app đổi theo.
 
-### Cơ chế (theo `src/index.css`)
+### Cơ chế (theo `src/index.css` và `src/context/ThemeProvider.tsx`)
 
-1. Biến màu `--t-*` khai ba lần:
-   - `:root, :root.dark` — bảng màu **Tối** (đây cũng là **mặc định** khi chưa gắn class).
-   - `:root.light` — bảng màu **Sáng**.
+1. Biến màu `--t-*` khai trong `src/index.css`:
+   - `:root, :root.dark`: bảng màu **Tối** (dự phòng ở tầng CSS trước khi JS chạy).
+   - `:root.light`: bảng màu **Sáng**.
 2. Khối `@theme inline` ánh xạ mỗi `--t-*` thành `--color-*`, biến chúng thành **utility Tailwind thật** (`bg-panel`, `text-ink`, `border-line`…).
 3. `@custom-variant dark`/`light` cho phép biến thể `dark:` / `light:` bám theo class `.dark` / `.light` trên tổ tiên (không theo `prefers-color-scheme`).
 
-Vì `:root` trần = Tối, giao diện **mặc định là Tối**; class `.light` (do context giao diện gắn lên `<html>`) mới lật sang Sáng.
+Ở tầng ứng dụng (`ThemeProvider.tsx`), giao diện **mặc định là Sáng (`'light'`)**: `localStorage.getItem('app_theme') === 'dark' ? 'dark' : 'light'`. Khi khởi chạy, `ThemeProvider` gắn class `.light` hoặc `.dark` lên `<html>`.
 
 ### Danh mục utility (đọc từ `@theme inline`)
 
@@ -212,13 +212,13 @@ Ngoài họ **phẳng** (`/loans`…), có họ **lồng** `/customers/:customer
 
 ## 6. Hai ngôn ngữ i18n `i18n.ts`
 
-`src/lib/i18n.ts` giữ từ điển `vi`/`en`; `LanguageContext` cấp `t()`, ghi `app_lang` vào localStorage + thuộc tính `lang` trên `<html>`. Công tắc VI/EN ở Header.
+`src/lib/i18n.ts` giữ từ điển `vi`/`en` và hằng `LANGS`; `LanguageContext` cấp `t()`, ghi `app_lang` vào localStorage + thuộc tính `lang` trên `<html>`. Công tắc chuyển đổi `VI` / `EN` nằm ở phần đáy popover `HeaderAppSwitcher` (`src/components/header/HeaderAppSwitcher.tsx`) trên Header.
 
 - `translate(lang, key, vars?)` tra từ điển, **fallback** `en → vi → key`; thay biến `{name}` nếu có.
 - `TranslationKey` suy ra từ `dictionary.vi` (an toàn kiểu).
 - `normalizeLang` mặc định `vi`.
 
-**Công tắc đang TẮT** qua cờ `LANG_SWITCH_ENABLED = false`: mới có Header/Sidebar/`ScheduleTab`/`PeriodDetailCard` chuyển sang `t()`, các màn còn lại còn chuỗi tiếng Việt cứng. Bật nửa vời còn tệ hơn (nav tiếng Anh cạnh thân tiếng Việt). Dịch xong toàn bộ mới bật lại.
+Công tắc chuyển đổi `VI` / `EN` hiện **đang bật** trong `HeaderAppSwitcher` (cờ `LANG_SWITCH_ENABLED` cũ đã được gỡ). Các phần mới thêm cần tiếp tục đi qua `t()` khi hiển thị nhãn giao diện.
 
 **Không viết song ngữ chồng dòng** (nhãn Anh kèm Việt bên dưới): một màn chỉ nói một thứ tiếng tại một thời điểm. Giá trị dữ liệu từ CSDL (`KunnTenor`, `PrincipalRepaymentMethod`, tên nhóm nợ…) **không dịch** — đó là dữ liệu nghiệp vụ.
 
@@ -298,10 +298,10 @@ Hiệu ứng `tr:hover` của `table-fintech` rất nhạt và bị nền `bg-pa
 
 **Cỡ chữ:** menu chính dùng `.text-sidebar`, menu phụ dùng `.text-menu` (§3).
 
-**Header** (từ 01/12/2026, `Header.tsx`): bỏ nhãn "Trực tuyến", nút Đăng xuất rời và bộ chọn phạm vi rời. Còn lại: nút ☰ (điện thoại), nút tìm nhanh (`Ctrl K`), công tắc VI/EN (chỉ khi `LANG_SWITCH_ENABLED`), đổi Sáng/Tối, menu Quản trị, menu Tài khoản.
-
+**Header và kiến trúc đa ứng dụng (multi-app)** (`Header.tsx`, `header/HeaderAppSwitcher.tsx`, `apps/portal/catalog.js`):
+- Hệ thống tách thành **5 ứng dụng độc lập** chia sẻ phiên đăng nhập trên miền `https://<id>.felixhome.tech/`: `crm` (CRM: Quản lý khách hàng và khoản vay), `office` (Office: Văn thư, kho lưu trữ và Blog), `tracuu` (Tra cứu: Chính sách, biểu phí và lãi suất), `docs` (Hồ sơ chứng từ: Lập hồ sơ và in biểu mẫu), `reports` (Trung tâm điều hành: Báo cáo, KPI, nhân sự và chat nội bộ).
+- `Header.tsx` dùng chung giữa các ứng dụng, gồm: nút ☰ (điện thoại), Logo + tiêu đề ứng dụng (kèm `clock` tuỳ chọn ở Reports), nút tìm nhanh (`Ctrl K`), vùng `notifications` tuỳ chọn, `HeaderAppSwitcher` (chuyển nhanh 5 ứng dụng và nút đổi ngôn ngữ `VI` / `EN`), nút đổi Sáng/Tối, và `HeaderAccountMenu`.
 - `header/HeaderAccountMenu.tsx`: avatar chữ đầu, tên/vai trò/phạm vi đang xem; mục **"Chuyển đổi tài khoản"** mở ngay trong menu (ô tìm, số khách hàng), chỉ hiện khi `can('scope.switch')`; **"Cài đặt hệ thống"** (`/settings`); **"Đăng xuất"**.
-- `header/HeaderAdminMenu.tsx`: chỉ hiện khi `can('user.manage')`; liệt kê `ADMIN_NAV`. Đóng khi bấm ra ngoài, Esc hoặc đổi trang.
 
 **Điều hướng quản trị:** `src/lib/adminNav.ts` là nguồn duy nhất của các mục `/admin/*` (`ADMIN_NAV`: Tổng quan, Người dùng, Team, Dữ liệu KPI, Cán bộ quản lý, Chuyển giao khách hàng, Cấu hình kho lưu trữ, Trợ lý AI). Mục có `capability` chỉ hiện với người có quyền đó (`team.manage`, `storage.configure`, `ai.configure`) vì khu quản trị mở cho cả User Admin; `exact` cho mục chỉ sáng đúng đường dẫn. Ba nơi dùng chung danh sách này, cùng một bộ lọc `!item.capability || can(item.capability)`: menu Quản trị trên Header, thanh tab ngang `nav aria-label="Điều hướng quản trị"` trong `admin/AdminLayout.tsx`, và phân hệ `admin` của bảng lệnh. Thêm trang quản trị: thêm một dòng `ADMIN_NAV` (+ route), không viết danh sách riêng. Ẩn mục chỉ là giao diện; quyền thật vẫn ở RLS/Edge Function.
 

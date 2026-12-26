@@ -115,10 +115,11 @@ supabase/migrations/  Script SQL migration chạy theo thứ tự
 
 ---
 
-## 5. Mô hình bảo mật & RLS (tóm tắt — chi tiết `references/security-database.md`)
+## 5. Mô hình bảo mật & RLS (tóm tắt, chi tiết ở `references/security-database.md`)
 
-- Bắt buộc đăng nhập, **không tự đăng ký**. Ba vai trò: `master_admin` (toàn quyền) / `user_admin` (xem-sửa mọi KH, gán/chuyển KH, xóa tệp kho; không phân quyền, không cấu hình HF, không xóa vĩnh viễn KH) / `user` (chỉ KH mình phụ trách qua `Customers.OwnerId`). Ma trận ở `src/lib/permissions.ts`. Admin xem dữ liệu theo từng tài khoản (mặc định chính mình), lọc ở server. Quyền trên TSĐB/HĐTD/KUNN/thẻ/lịch trả nợ suy ra tự động theo quan hệ tới Khách hàng.
-- RLS bật **100% bảng**. Khoá `anon` công khai trên client → RLS là lớp phòng thủ duy nhất. Bảng chưa dùng bật RLS **không kèm policy** (khoá mặc định).
+- Bắt buộc đăng nhập, **không tự đăng ký**. Ba vai trò: `master_admin` (Admin: toàn quyền, xem/sửa mọi KH, gán/chuyển KH, xóa vĩnh viễn KH, quản lý tài khoản qua Edge Function `admin-users` và cấu hình hệ thống), `user_admin` (SRBO: chỉ đọc hồ sơ tín dụng của phòng qua policy SELECT riêng và bị chặn ghi ở RLS, không nhận phân công KH, được xem Tổng quan phòng, nhập báo cáo tại Trung tâm báo cáo và quản lý KPI/nhân sự phòng), `user` (RBO: chỉ KH mình phụ trách qua `Customers.OwnerId`, hoặc tài khoản chỉ có module `deposit` chỉ thao tác phần tiền gửi của khách được giao). Ma trận quyền nằm ở `src/lib/permissions.ts`; trong CSDL `is_admin()` chỉ còn nhận `master_admin`, còn quyền phạm vi phòng dùng `can_read_department_reports()`.
+- Phân quyền theo 8 module ở `UserModules` (`credit`, `deposit`, `rates`, `dispatch`, `storage`, `inventory`, `quiz`, `tools`) kết hợp cờ tắt tính năng `DisabledFeatures`. Trợ lý Felix gọi qua Edge Function `gemini-proxy` nối cầu nối Antigravity trên máy A (không đọc khóa từ client hay `SystemSecrets`).
+- RLS bật **100% bảng**. Khoá `anon` công khai trên client nên RLS là lớp phòng thủ duy nhất. Bảng chưa dùng bật RLS **không kèm policy** (khoá mặc định). Các migration bảo mật gần nhất là `20261223194500` (P0) và `20261224093000` (P1).
 - **Sinh ID do CSDL** (sequence), không `max(Id)+1` phía client (client chỉ thấy phần dữ liệu của mình).
 - `service_role` key **tuyệt đối không** vào mã client.
 

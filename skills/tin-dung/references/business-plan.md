@@ -369,7 +369,7 @@ totalIncome = shortTermIncome + longTermIncome
 
 | Hàm | Điều phải biết |
 | :--- | :--- |
-| `calcPrepaymentAnalysis` | Phí phạt theo tuổi khoản (2/1.5/1/0%) hoặc `custom_rate`; có sàn `minPenaltyFee`. Lãi tiết kiệm **xấp xỉ** theo công thức đóng, ba `repayMethod`. `netSavings = tiết kiệm − phí phạt`. |
+| `calcPrepaymentAnalysis` | Phí phạt theo tuổi khoản (mặc định `[4, 3, 2, 1, 0.5]%` cho năm 1–5, từ năm 6 miễn phí; khớp §10 và `prepaymentAnalysis.ts:44`) hoặc `custom_rate`; có sàn `minPenaltyFee`; `isRevolving = true` miễn phí. Lãi tiết kiệm **xấp xỉ** theo công thức đóng, ba `repayMethod`. `netSavings = tiết kiệm − phí phạt`. |
 
 ### `toiMath.ts`
 

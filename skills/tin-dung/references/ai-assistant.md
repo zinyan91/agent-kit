@@ -6,13 +6,19 @@ Chat và trích xuất tệp dùng Antigravity trên máy A. Edge Function `gemi
 
 `AiChatDialog` gọi `streamGeminiContent` để đọc SSE. Các luồng trích xuất gọi `generateJsonFromAttachment` để đọc JSON. Cả hai gửi phiên Supabase hiện tại tới `gemini-proxy`. Edge Function xác thực JWT, kiểm tra quyền Antigravity rồi chuyển tiếp tới cầu nối trên máy A. Các công cụ tra cứu chạy bằng phiên của người dùng và áp dụng quyền CRM.
 
+### Tra cứu PDF
+
+`src/lib/ai/pdfIndex.ts` và `pdfLayout.ts` ghép chữ theo tọa độ. Khi tìm một cụm từ, `pdfSelection.ts` giữ trang khớp, hai trang liền kề nếu có và các trang chưa đọc chắc chắn. Câu hỏi tổng hợp cần đủ tài liệu. Khi chỉ nhận một phần PDF, dùng số trang gốc đi kèm để dẫn nguồn.
+
+Với PDF từ ba trang trở lên có trang thiếu chữ, `pdfAttachments.ts` có thể gọi `pdfOcr.ts` để tìm theo cụm từ. Trình duyệt chờ tối đa 15 giây mỗi tệp. OCR có thể tiếp tục chạy nền đến 60 giây kể từ lúc bắt đầu. Đối chiếu số tiền, kỳ, đơn vị và ô trống trên trang gốc. Không dùng điểm tin cậy OCR để xác nhận giá trị tài chính.
+
 ## 2. Quyền gọi Antigravity
 
-`ANTIGRAVITY_ALL_USERS=true` cho phép toàn bộ tài khoản đã đăng nhập. Nếu cấu hình theo tài khoản, Edge Function chỉ chuyển yêu cầu của `ANTIGRAVITY_OWNER_USER_ID`. Tài khoản ngoài phạm vi nhận HTTP 403. Cầu nối chọn mô hình từ `ANTIGRAVITY_MODEL` trên máy A.
+Edge Function `gemini-proxy` (`supabase/functions/gemini-proxy/{index,rules}.ts`) xác thực JWT, kiểm tài khoản không bị ban (`isUserBanned`) và đã có vai trò hợp lệ trong `UserRoles` (`checkGeminiCaller`), rồi kiểm quyền Antigravity (`canUseAntigravity`). `ANTIGRAVITY_ALL_USERS=true` cho phép toàn bộ tài khoản đã đăng nhập có vai trò hợp lệ. Nếu cấu hình theo tài khoản riêng, Edge Function chỉ chuyển yêu cầu của `ANTIGRAVITY_OWNER_USER_ID`. Tài khoản ngoài phạm vi nhận HTTP 403. Yêu cầu hợp lệ được chuyển tiếp tới `ANTIGRAVITY_BRIDGE_URL` kèm `Bearer ANTIGRAVITY_BRIDGE_TOKEN` (cả hai cấu hình trong Supabase Edge Function Secrets; **không còn** đọc `gemini_api_key` từ `SystemSecrets`). Cầu nối trên máy A chọn mô hình từ `ANTIGRAVITY_MODEL`.
 
 ## 3. Trang cấu hình `/admin/ai`
 
-Master Admin xem phạm vi cấp quyền Antigravity từ hành động `chat-provider`. Giao diện hiện trạng thái đang tải hoặc lỗi máy chủ.
+Master Admin xem phạm vi cấp quyền Antigravity qua hành động `action: 'chat-provider'` (trả `{ ok: true, provider: 'antigravity' | 'disabled', shared }`). Giao diện hiện trạng thái đang tải hoặc lỗi máy chủ, không còn ô nhập hay lưu khóa Gemini API vào `SystemSecrets`.
 
 ## 4. Hạn chờ và thời gian phản hồi
 
@@ -22,10 +28,10 @@ Master Admin xem phạm vi cấp quyền Antigravity từ hành động `chat-pr
 
 `streamGeminiContent(messages, docContext, model, systemContext, extras)` ghép `system_instruction` theo thứ tự:
 
-1. `SYSTEM_INSTRUCTION` (hằng lớn trong `geminiClient.ts`): cách nghĩ của chuyên gia tín dụng, mục 5–12 là nền tảng nghiệp vụ (BCTC, sao kê, thẩm định TT39, ngành...), **mục 13** mô tả Trung tâm báo cáo ("Gồm 6 phần dữ liệu vận hành": Theo dõi đến hạn, Danh mục đang vay & huy động, Danh mục & tổng hợp, Báo cáo nợ, Thu nợ giải ngân, KQKD) và khi nào gọi `docTrungTamBaoCao`; **mục 14** nói khi nào gọi `traCuuKhachHang` và `docTeamKpiVaTienDo`. Test `geminiRequest.test.ts` khóa vài cụm chữ (có "suy luận từng bước", "không bịa số"; không còn "CHỈ TRẢ LỜI VỀ VĂN THƯ", "BẮT BUỘC TUÂN THỦ TUYỆT ĐỐI").
-2. `TRANG NGƯỜI DÙNG ĐANG MỞ: <path>` nếu có `extras.currentPath`; với `/tools/reports` hoặc `/hub/reports` có thêm chú thích liệt kê các tab.
-3. `dungChiDanTriThuc(kho)` (bản đồ chủ đề) nếu đã nạp kho tri thức (§7).
-4. `formatSystemContextPrompt(systemContext)` nếu có.
+1. `SYSTEM_INSTRUCTION` (hằng lớn trong `geminiClient.ts`): nền tảng nghiệp vụ tín dụng, BCTC, sao kê, thẩm định TT39, ngành nghề; **mục 13** mô tả Trung tâm báo cáo đơn vị (`https://reports.felixhome.tech/hub/reports`, chỉ Admin và SRBO) gồm **8 tab** (Báo cáo nhanh kinh doanh, Báo cáo huy động, Thu nhập và chi phí, Báo cáo nợ, Danh mục đang vay, Thu nợ giải ngân, Theo dõi khoản vay và lãi suất, Theo dõi đến hạn) và cách chọn giữa `phanTichBaoCao` với `docTrungTamBaoCao`; **mục 14** hướng dẫn gọi `traCuuKhachHang`, `docKpiNhanSu` và `docTeamKpiVaTienDo`.
+2. `TRANG NGƯỜI DÙNG ĐANG MỞ: <path>` nếu có `extras.currentPath`; với trang báo cáo (`/tools/reports`, `/hub/reports`, `/ai-studio`) có thêm chú thích liệt kê các phần báo cáo.
+3. Kho tri thức (§7): khi `extras.freshAnswers` bật (mặc định `true` từ `AiChatDialog.tsx`), dùng `dungTriThucTrucTiep(kho, chonTriThucTrucTiep(kho, lastQuestion, cleanPath))` để bơm thẳng tri thức phù hợp và liệt kê các màn hình trong phạm vi phiên hiện tại; khi tắt, dùng `dungChiDanTriThuc(kho)`. Trên AI Studio (`/ai-studio`) chỉ nạp hướng dẫn hệ thống khi câu hỏi hỏi về cách sử dụng.
+4. `formatUserMemoriesPrompt(extras.userMemories)` (bộ nhớ dài hạn của người dùng) và `formatSystemContextPrompt(systemContext)` nếu có.
 5. `NGỮ CẢNH VĂN BẢN ĐANG XEM XÉT:` + `docContext` (văn bản Văn thư đang bàn, nội dung đã truy xuất).
 
 `src/lib/ai/systemContext.ts`:
@@ -44,32 +50,40 @@ Truyền ngữ cảnh người dùng: `AiChatDialog` → `useAiAssistant(userId,
 
 ### 6.2 Khai báo công cụ theo quyền
 
-Trong `streamGeminiContent`:
+Trong `streamGeminiContent` (`src/lib/ai/geminiClient.ts`):
 
-```ts
-const allowDataTools = extras.tools !== false && extras.allowedModules !== undefined;
-const canReadReports   = allowDataTools && canOpenScreen(allowedModules, 'reports');   // module credit HOẶC tools
-const canReadCustomers = allowDataTools && canOpenScreen(allowedModules, 'customers'); // module credit
-const canReadKpi       = allowDataTools && canOpenPath(allowedModules, '/team-kpi') && Boolean(userId && userRole);
-```
+- Mọi công cụ dữ liệu đều yêu cầu `extras.tools !== false` và có `extras.allowedModules` (lấy từ `useOptionalModules()` kèm `disabledFeatures`). Không đủ quyền thì công cụ **không được khai báo** cho mô hình và trong handler vẫn kiểm lại cờ.
+- Nhóm báo cáo phòng (`canUseReports` = `can(userRole, 'department.dashboard')`, chỉ Admin và SRBO) chốt quyền mở `docTrungTamBaoCao`, `phanTichBaoCao`, `docTeamKpiVaTienDo`, `docKpiNhanSu` và `traCuuThiTruong` (trên AI Studio).
+- Các nhóm tra cứu và đề xuất ghi khác kiểm quyền theo từng màn hình qua `canOpenScreen(allowedModules, screenId, disabledFeatures)` và `canOpenPath(...)`.
 
-Không đủ quyền thì công cụ **không được khai báo** cho Gemini; trong handler vẫn kiểm lại cờ và trả `{ khongCoQuyen: '...' }`. `allowedModules` lấy từ `useOptionalModules()`: không có provider → `undefined` (tắt mọi công cụ dữ liệu); provider chưa `ready` → `[]`.
+### 6.3 Bảng công cụ (đối chiếu `src/lib/ai/geminiClient.ts`)
 
-### 6.3 Bảng công cụ
-
-| Tên gọi (Gemini) | Tệp | Tham số | Đọc gì |
+| Tên gọi | Tệp | Điều kiện bật | Đọc / làm gì |
 | :--- | :--- | :--- | :--- |
-| `traCuuHeThong` | `tools/traCuuHeThong.ts` | `chuDe` (mã chủ đề hoặc từ khóa; trống = danh sách) | Kho tri thức (§7). Chỉ khai báo khi `hoiVeCachDungHeThong(câu hỏi)` khớp hoặc đang ở trang báo cáo, vì mỗi lần gọi công cụ là thêm một lượt gửi lại cả lời dặn và tệp |
-| `docTrungTamBaoCao` | `tools/docBaoCaoHeThong.ts` | `phanMuc`, `tuKhoa` | Số liệu Trung tâm báo cáo (§6.4) |
-| `traCuuKhachHang` | `tools/traCuuKhachHang.ts` | `tuKhoa` (tên/CIF/CCCD/SĐT), `trangThai` (`active` mặc định / `archived` / `ALL`), `trangSo` (50 KH/trang) | `fetchCustomersStrictAPI({ includeArchived: true }, getActiveOwnerScope())`. Khớp đúng 1 CIF/CCCD, hoặc có từ khóa và ra ≤ 3 KH → đọc hồ sơ 360° (`fetchDefault360`: HĐTD, KUNN, gốc đã trả, kỳ quá hạn, TSBĐ, HĐTC, thẻ, sổ tiết kiệm & vay cầm cố) và định dạng bằng `dinhDangHoSo360`; còn lại trả bảng danh sách (`dinhDangDanhSachKhachHang`) |
-| `docTeamKpiVaTienDo` | `tools/docKpiVaTienDo.ts` | `thang` (`YYYY-MM`, mặc định tháng hiện tại), `cheDo` (`month`/`ytd`) | Team của tài khoản (hoặc team đang hoạt động đầu tiên), `teamPermissions` quyết xem cả team hay chỉ cá nhân; `fetchKpiDashboard` + `buildKpiDashboard` và `fetchProgress` (tối đa 20 hồ sơ tiến độ). Chưa có test mock riêng |
+| `traCuuThiTruong` | `tools/publicMarket.ts` | Admin/SRBO có quyền `reports`, đang ở `/ai-studio` | So sánh lãi suất tiền gửi công khai và tin thị trường |
+| `xuatTepFelix` | `tools/xuatTepFelix.ts` | Có `exportBridge` và `userId`; nguồn lọc theo quyền `rates`/`reports`/`cof`/`progress`/`kpi` | Tạo tệp tải ngay trong chat (`xlsx`, `png`, `pdf`, `in`, `docx`) cho báo cáo, bảng lãi suất (có `kemVof`), COF, KPI, bảng phân tích hoặc màn đang mở |
+| `docDanhMucCrm` | `tools/docDanhMucCrm.ts` | Từng phân hệ theo `canOpenScreen`; `customer-transfer` chỉ Admin | Đọc danh mục HĐTD, KUNN, TSBĐ, HĐTC, sổ tiết kiệm, blog, thẻ tín dụng, kho hàng (kèm `tongGiaTriTon`), bảng kê, hóa đơn bán lẻ, câu hỏi ôn tập, lịch sử chuyển giao |
+| `traCuuKhoLuuTruCrm` | `tools/docKhoCrm.ts` | `freshAnswers` bật và có quyền `storage` | Liệt kê kho Google Drive được cấp quyền và tệp/thư mục cấp gốc |
+| `traCuuHeThong` | `tools/traCuuHeThong.ts` | Khi kho tri thức được nạp (`freshAnswers`, hỏi về hệ thống hoặc trang báo cáo) | Tra cứu kho tri thức hệ thống (§7) |
+| `docTrungTamBaoCao` | `tools/docBaoCaoHeThong.ts` | Admin/SRBO (`department.dashboard`) và quyền `reports` | Số liệu chi tiết Trung tâm báo cáo (§6.4) |
+| `phanTichBaoCao` | `tools/phanTichBaoCao.ts` | Như `docTrungTamBaoCao` | So sánh diễn biến, chênh lệch và xu hướng nhiều kỳ (`tong-hop`, `kqkd`, `thu-chi`, `no-nhom`, `thu-no-giai-ngan`, `khoan-vay`) |
+| `traCuuKhachHang` | `tools/traCuuKhachHang.ts` | Quyền `customers` | Danh sách KH theo phạm vi tài khoản (`OwnerScope`) và hồ sơ 360° (HĐTD, KUNN, gốc đã trả, kỳ quá hạn, TSBĐ, HĐTC, thẻ, sổ tiết kiệm & cầm cố) |
+| `docTeamKpiVaTienDo` | `tools/docKpiVaTienDo.ts` | Admin/SRBO, quyền `/team-kpi`, có `userId` và `userRole` | Báo cáo Team & KPI và Báo cáo tiến độ hồ sơ theo quyền team |
+| `docKpiNhanSu` | `tools/docKpiNhanSu.ts` | Như `docTeamKpiVaTienDo` | Số liệu và điểm KPI đối soát từng nhân sự theo tháng (`kpi_reconciliation_months`) |
+| `traCuuLaiSuatVaCof` | `tools/traCuuLaiSuatVaCof.ts` | Quyền `rate-quote` hoặc `cof` | Tra lãi suất chào cho vay ngắn hạn, trung dài hạn, huy động và bảng COF |
+| `traCuuQuyDinhNghiepVu` | `tools/traCuuQuyDinhNghiepVu.ts` | Có ít nhất một quyền `service-fees`, `card-policies`, `mdsdv`, `blog` | Biểu phí & Charge Code QĐ 2932 (kèm tính phí SMS), chính sách thẻ, MĐSDV/FBE và Blog nghiệp vụ |
+| `traCuuVanThu` | `tools/traCuuVanThuVaSauVay.ts` | Quyền `dispatches` | Tìm kiếm, liệt kê danh mục văn bản sổ Văn thư |
+| `docKiemSoatSauVay` | `tools/traCuuVanThuVaSauVay.ts` | Quyền `post-loan` | Đọc bản ghi kiểm soát sau vay |
+| `quanLyBoNho` | `tools/boNhoNguoiDung.ts` | Đã đăng nhập (`userId`) | Lưu, xem, xóa ghi nhớ dài hạn theo người dùng |
+| `deXuatCapNhatDuLieu` | `tools/deXuatCapNhatDuLieu.ts` | Có `onProposeAction` và quyền ít nhất một phân hệ ghi | Tạo thẻ đề xuất chờ người dùng bấm xác nhận lưu (khách hàng, TSĐB, tiến độ hồ sơ, kiểm soát sau vay, blog nghiệp vụ, hàng tồn kho) |
 
 ### 6.4 `docTrungTamBaoCao`
 
-`PhanMucBaoCao = 'tat-ca' | 'kqkd' | 'den-han' | 'danh-muc' | 'bao-cao-no' | 'thu-no-giai-ngan'`. `chonPhanMucBaoCao` nhận giá trị lạ hoặc trống → `tat-ca`.
+`PhanMucBaoCao = 'tat-ca' | 'thu-chi' | 'kqkd' | 'den-han' | 'danh-muc' | 'bao-cao-no' | 'thu-no-giai-ngan'`. `chonPhanMucBaoCao` nhận giá trị lạ hoặc trống → `tat-ca`.
 
 | `phanMuc` | Nguồn (mặc định trong `BaoCaoToolDeps`) | Định dạng |
 | :--- | :--- | :--- |
+| `thu-chi` | `fetchKqkdSheetAPI` | `incomeText` (`businessResult/incomeExpense.ts`): thu nhập, chi phí, lợi nhuận trước thuế và DPRR theo tháng/lũy kế năm |
 | `den-han` | `loadAlertSnapshot(today)` | `dinhDangDenHanChoAi`: kỳ due, KUNN, HĐTD, định giá TSBĐ sắp hết hạn; tối đa 15 dòng/mục |
 | `danh-muc` | cùng snapshot trên (nạp **một lần** cho cả hai phần) | `dinhDangDanhMucChoAi` qua `buildLoanPortfolioTables`; 15 dòng, có `tuKhoa` thì 30; bảng `matrix` không liệt kê nếu không có từ khóa |
 | `bao-cao-no` | `fetchDebtReportsAPI` | `dinhDangBaoCaoNoChoAi` (`docBaoCaoNo.ts`) |
@@ -105,7 +119,7 @@ nguon: [src/components/views/ReportCenterView.tsx, src/lib/debtReport/transition
 ---
 ```
 
-Hiện có 16 tệp (bao-cao-tai-chinh, bieu-phi-dich-vu, blog-nghiep-vu, giai-ngan, hop-dong-the-chap, hop-dong-tin-dung, huy-dong-cam-co, khach-hang, kho-luu-tru, lai-lich-tra-no, nhom-no, team-kpi, the-tin-dung, tro-ly-ai, trung-tam-bao-cao, tsbd-ltv).
+Hiện có **24 tệp** tri thức trong `src/lib/ai/triThuc/noi-dung/*.md` và danh sách `CHUA_VIET = []` (100% đường dẫn trong `ROUTE_OF` và `ADMIN_NAV` đã được phủ tri thức).
 
 ### Test gác `src/lib/ai/__tests__/triThucGac.test.ts`
 
@@ -130,9 +144,9 @@ Các thẻ `AiKqkdImportCard`, `AiDisbursementImportCard` và `AiLoanTrackingImp
 | `AiConversation.tsx`, `AiComposer.tsx` | Danh sách tin, ô nhập và đính kèm tệp |
 | `AiMarkdownMessage.tsx` | Markdown tối giản (bảng, khối mã, sao chép); `joinMultilineMath` + `splitMathSegments` (`src/lib/ai/plainMath.ts`) tách công thức |
 | `MathFormula.tsx` + `mathFormula.css` | KaTeX tải lười lần đầu gặp công thức (gói `katex` riêng, không vào gói trang). Công thức trong dòng thêm `\displaystyle` để phân số không thu nhỏ (~70%). KaTeX lỗi hoặc chưa tải → hiện bản chữ thường `latexExpressionToPlain`. `dangerouslySetInnerHTML` chỉ nhận HTML do KaTeX dựng (`trust` mặc định tắt) |
-| `AiDocProposalCard.tsx`, `AiCreditProposalCard.tsx` | Thẻ đề xuất ghi văn bản / hồ sơ tín dụng từ tệp (`docExtract`, `creditExtract` qua `generateContent`) |
+| `AiDocProposalCard.tsx`, `AiCreditProposalCard.tsx`, `AiContractCard.tsx`, `AiActionProposalCard.tsx`, `AiRateProgramCard.tsx`, `AiInventoryImportCard.tsx`, `AiKpiImportCard.tsx`, `AiExportFiles.tsx` | Các thẻ đề xuất ghi văn bản, hồ sơ khách hàng/TSBĐ/HĐTD, lãi suất, nhập tồn kho/KPI và danh sách tệp xuất ngay trong chat |
 
-Hook `src/hooks/useAiAssistant.ts`: giữ `model` (mặc định `DEFAULT_AI_MODEL`), lịch sử chat trong `localStorage` theo tài khoản (`cm_ai_threads_v2:<userId>`, `chatStorage.ts`), chuẩn bị ngữ cảnh song song, stream và ghi thời gian. Bộ nhớ câu trả lời dùng chung `AiAnswerCache` (migration 63, `answerCache.ts`, hạn 30 ngày, phải dẫn chiếu văn bản đã đọc) chỉ dùng cho câu mở đầu cuộc chat, không tệp, không nhắc khách hàng/BCTC/dữ liệu tài khoản/báo cáo, không ở trang báo cáo; và chỉ lưu khi không lỗi, không dự phòng, **không gọi công cụ**.
+Hook `src/hooks/useAiAssistant.ts`: giữ `model` (mặc định `DEFAULT_AI_MODEL`), lịch sử chat trong `localStorage` theo tài khoản (`cm_ai_threads_v2:<userId>`, `chatStorage.ts`), chuẩn bị ngữ cảnh song song, stream và ghi thời gian. `AiChatDialog.tsx` truyền `freshAnswers: true` cho `useAiAssistant`, nên các phiên chat trực tiếp luôn trả lời tươi mới từ ngữ cảnh và công cụ hiện hành, không dùng bộ nhớ câu trả lời dùng chung `AiAnswerCache` (migration 63, `answerCache.ts`, chỉ dùng khi `freshAnswers` tắt) và không rơi về câu trả lời cục bộ `buildDirectSystemDataResponse`.
 
 ## 9. Thêm một phần báo cáo mới cho AI đọc
 
@@ -151,31 +165,36 @@ Ví dụ thực tế: `bao-cao-no` (commit `e12c301`) và `thu-no-giai-ngan` (co
 
 - **Mock `ModulesContext` phải xuất cả `useOptionalModules`.** `AiChatDialog` (nằm trong `AppLayout`) gọi `useOptionalModules()`. Mock chỉ có `useModules` làm hỏng 46 ca `routing.test.tsx` và 1 ca `customerContextBarErrorIsolation.test.tsx` (47 ca) cho tới khi sửa ngày 2026-12-02 (commit `99a3c60`). Mẫu đúng: `{ useModules: () => value, useOptionalModules: () => value, ModulesProvider: ({ children }) => children }`.
 - **Cỡ tệp tri thức đo trên đĩa, có CRLF.** Bản trong git (LF) dưới giới hạn vẫn có thể đỏ trên Windows. Tháng 11/2026 `triThucGac` đỏ nhiều tuần vì lý do này. Sửa xong một tệp, đếm byte bằng `wc -c` trên chính máy Windows.
-- **Không cho client đọc `SystemSecrets`.** Không thêm policy, không `GRANT` cho `authenticated`; trang quản trị chỉ cần `activated: boolean`.
-- **Ma trận quyền ở hai nơi.** `ai.configure` trong `permissions.ts` chỉ bật/tắt giao diện; ranh giới thật là `canConfigureAiKey` trong function. Đổi thì đổi cả hai.
-- **Quyền công cụ dữ liệu theo module, không theo vai trò.** Thêm công cụ mới thì vừa không khai báo khi thiếu quyền, vừa kiểm lại trong handler. Dữ liệu vẫn đi qua RLS của người dùng; không dùng RPC `SECURITY DEFINER` để "đọc hộ" AI.
-- **Thêm công cụ làm chậm.** Mỗi lượt gọi công cụ gửi lại toàn bộ lời dặn và tệp; đó là lý do công cụ tri thức chỉ khai báo khi câu hỏi có dấu hiệu hỏi về hệ thống.
+- **Không cho client đọc `SystemSecrets`.** Bảng này vẫn khóa kín khỏi `anon`/`authenticated`; `gemini-proxy` hiện chuyển tiếp sang cầu nối Antigravity bằng Edge Function Secrets (`ANTIGRAVITY_BRIDGE_URL`, `ANTIGRAVITY_BRIDGE_TOKEN`, `ANTIGRAVITY_OWNER_USER_ID`, `ANTIGRAVITY_ALL_USERS`), không đọc khóa từ `SystemSecrets`.
+- **Ma trận quyền ở hai nơi.** `ai.configure` trong `permissions.ts` chỉ bật/tắt giao diện trang `/admin/ai`; ranh giới thật khi gọi `gemini-proxy` là kiểm JWT, `isUserBanned`, `checkGeminiCaller` (vai trò `UserRoles`) và `canUseAntigravity` trong `supabase/functions/gemini-proxy/rules.ts`.
+- **Quyền công cụ dữ liệu theo module và phạm vi phòng.** Thêm công cụ mới thì vừa không khai báo khi thiếu quyền, vừa kiểm lại trong handler. Dữ liệu vẫn đi qua RLS của người dùng; không dùng RPC `SECURITY DEFINER` để "đọc hộ" AI.
+- **Thêm công cụ làm chậm.** Mỗi lượt gọi công cụ gửi lại toàn bộ lời dặn và tệp; giữ mô tả gọn và chỉ khai báo công cụ đúng phạm vi.
 - **Không nhầm Trung tâm báo cáo với BCTC doanh nghiệp.** BCTC mẫu `sample_corporate_01` từng bị bơm vào khi hỏi KQKD đơn vị; giờ trên trang báo cáo chỉ nạp BCTC khi câu hỏi nhắc rõ BCTC/B01/B02/doanh nghiệp.
-- **Ba chỗ kể tab phải khớp nhau:** mục 13 của `SYSTEM_INSTRUCTION`, chú thích trang báo cáo trong `streamGeminiContent` và `moTa` của `trung-tam-bao-cao.md`. Đã đồng bộ 6 tab ngày 02/12/2026; thêm tab thì sửa cả ba. Sửa `moTa` nhớ kiểm lại giới hạn 3584 byte tính theo CRLF.
+- **Ba chỗ kể tab phải khớp nhau:** mục 13 của `SYSTEM_INSTRUCTION`, chú thích trang báo cáo trong `streamGeminiContent` và `moTa` của `trung-tam-bao-cao.md` (hiện 8 tab ở `reportTabs.ts`). Sửa `moTa` nhớ kiểm lại giới hạn 3584 byte tính theo tệp trên đĩa.
 
 ## 11. Sổ tra nhanh tệp/hàm
 
 | Tệp | Hàm / hằng chính |
 | :--- | :--- |
-| `supabase/functions/gemini-proxy/index.ts` | Xác thực JWT, kiểm tra phạm vi và chuyển tiếp Antigravity |
-| `supabase/functions/gemini-proxy/rules.ts` | `GEMINI_KEY_SECRET_NAME`, `validateProxyTarget`, `buildUpstreamGeminiUrl`, `validateGeminiKeyInput`, `canConfigureAiKey`, `isKeyFresh` |
+| `supabase/functions/gemini-proxy/index.ts` | Xác thực JWT, kiểm tra `banned_until`, `UserRoles`, phạm vi Antigravity và chuyển tiếp tới `ANTIGRAVITY_BRIDGE_URL` |
+| `supabase/functions/gemini-proxy/rules.ts` | `GEMINI_PROXY_METHODS`, `ROLES`, `isRole`, `isUserBanned`, `checkGeminiCaller`, `validateProxyTarget`, `canUseAntigravity` |
 | `supabase/migrations/86_system_secrets.sql` | Bảng `SystemSecrets`, revoke `anon`/`authenticated` |
-| `supabase/migrations/63_ai_bo_nho_tra_loi.sql` | Bảng `AiAnswerCache` |
+| `supabase/migrations/63_ai_bo_nho_tra_loi.sql` | Bảng `AiAnswerCache` (siết trigger đóng dấu ở `20261224093000`) |
 | `src/lib/ai/geminiProxyClient.ts` | `buildGeminiProxyUrl`, `resolveGeminiProxyEndpoint`, `parseProxyErrorPayload` |
 | `src/lib/ai/geminiClient.ts` | `DEFAULT_AI_MODEL`, `AVAILABLE_AI_MODELS`, `FALLBACK_AI_MODELS`, `SYSTEM_INSTRUCTION`, `streamGeminiContent`, `orderCandidateModels`, `SLOW_MODEL_PENALTY_MS`, `resetModelMemory`, `reasoningDepthFor`, `thinkingConfigFor`, `describeGeminiFailure`, `AiUnavailableError`, `buildContents` |
 | `src/lib/ai/geminiJson.ts` | `generateJsonFromAttachment` (`generateContent`) |
 | `src/lib/ai/toolLoop.ts` | `runToolLoop`, `SO_LUOT_CONG_CU_TOI_DA` |
-| `src/lib/ai/tools/docBaoCaoHeThong.ts` | `TEN_CONG_CU_BAO_CAO`, `KHAI_BAO_CONG_CU_BAO_CAO`, `PhanMucBaoCao`, `chonPhanMucBaoCao`, `taoCongCuDocBaoCao`, `BaoCaoToolDeps`, `dinhDangKqkdChoAi`, `dinhDangDenHanChoAi`, `dinhDangDanhMucChoAi` |
-| `src/lib/ai/tools/docBaoCaoNo.ts` | `dinhDangBaoCaoNoChoAi` |
-| `src/lib/ai/tools/docThuNoGiaiNgan.ts` | `dinhDangThuNoGiaiNganChoAi` |
+| `src/lib/ai/tools/docBaoCaoHeThong.ts` | `TEN_CONG_CU_BAO_CAO`, `KHAI_BAO_CONG_CU_BAO_CAO`, `PhanMucBaoCao`, `chonPhanMucBaoCao`, `taoCongCuDocBaoCao` |
+| `src/lib/ai/tools/phanTichBaoCao.ts` | `trendDeclaration` (`phanTichBaoCao`), `trendTools` |
+| `src/lib/ai/tools/docBaoCaoNo.ts`, `docThuNoGiaiNgan.ts` | `dinhDangBaoCaoNoChoAi`, `dinhDangThuNoGiaiNganChoAi` |
 | `src/lib/ai/tools/traCuuKhachHang.ts` | `taoCongCuKhachHang`, `dinhDangDanhSachKhachHang`, `dinhDangHoSo360` |
-| `src/lib/ai/tools/docKpiVaTienDo.ts` | `taoCongCuKpiVaTienDo` |
-| `src/lib/ai/tools/traCuuHeThong.ts` | `taoCongCuTriThuc`, `hoiVeCachDungHeThong`, `dungChiDanTriThuc` |
+| `src/lib/ai/tools/docKpiVaTienDo.ts`, `docKpiNhanSu.ts` | `taoCongCuKpiVaTienDo`, `staffKpiDeclaration` (`docKpiNhanSu`), `staffKpiTools` |
+| `src/lib/ai/tools/docDanhMucCrm.ts`, `docKhoCrm.ts` | `taoCongCuDanhMucCrm` (`docDanhMucCrm`), `taoCongCuDocKhoCrm` (`traCuuKhoLuuTruCrm`) |
+| `src/lib/ai/tools/traCuuLaiSuatVaCof.ts`, `traCuuQuyDinhNghiepVu.ts` | `taoCongCuLaiSuatVaCof`, `taoCongCuQuyDinh` |
+| `src/lib/ai/tools/traCuuVanThuVaSauVay.ts` | `taoCongCuVanThu` (`traCuuVanThu`), `taoCongCuSauVay` (`docKiemSoatSauVay`) |
+| `src/lib/ai/tools/boNhoNguoiDung.ts`, `deXuatCapNhatDuLieu.ts` | `taoCongCuBoNho` (`quanLyBoNho`), `taoCongCuCapNhatDuLieu` (`deXuatCapNhatDuLieu`) |
+| `src/lib/ai/tools/xuatTepFelix.ts`, `publicMarket.ts` | `exportTools` (`xuatTepFelix`), `publicMarketDeclaration` (`traCuuThiTruong`) |
+| `src/lib/ai/tools/traCuuHeThong.ts` | `taoCongCuTriThuc`, `hoiVeCachDungHeThong`, `dungChiDanTriThuc`, `dungTriThucTrucTiep`, `chonTriThucTrucTiep` |
 | `src/lib/ai/triThuc/khoTriThuc.ts` | `taiKhoTriThuc` |
 | `src/lib/ai/triThuc/phanTichTriThuc.ts` | `docChuDe`, `traChuDe`, `dungBanDo`, `GIOI_HAN_TEP`, `GIOI_HAN_BAN_DO` |
 | `src/lib/ai/systemContext.ts` | `fetchSystemContextData`, `formatSystemContextPrompt`, `buildDirectSystemDataResponse`, `mentionsDispatch`, `mentionsCustomers`, `mentionsReports`, `mentionsAccountData` |

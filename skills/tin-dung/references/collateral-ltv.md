@@ -38,6 +38,11 @@ Bảng chính sách LTV nằm ở **một nơi duy nhất**: hằng `ASSET_TYPE_
 
 **Vì sao 80% là mặc định dự phòng:** hồ sơ cũ có nhiều loại tài sản ghi tự do; trả 80% (mức của BĐS Loại 1 / Giấy tờ) là mức phổ biến an toàn để không chặn nhập, nhưng banker vẫn phải khai lại `LtvPercent` cho đúng.
 
+**Danh mục phân loại dùng chung (`src/lib/collateralAssetOptions.ts`) và cột địa chỉ mới (`Collaterals.NewAddress`):**
+- `collateralAssetTypeGroups` định nghĩa 14 lựa chọn phân loại tài sản chia thành 4 nhóm dùng chung giữa màn Định giá TSĐB, Kiểm soát sau vay và thẻ đề xuất AI (tránh mỗi màn giữ một danh sách khác nhau).
+- `matchCollateralAssetType` và `resolveCollateralAssetType` chuẩn hóa tên phân loại đầu vào (bỏ tiền tố `BĐS`/`BDS` và đuôi `(LTV ...%)`), bảo đảm mọi nhãn bắt đầu bằng "Hạn chế" luôn quy về đúng `'Hạn chế nhận TS'` (LTV 0%) thay vì rơi về loại khác.
+- Cột `Collaterals.NewAddress` (`Collateral.NewAddress` trong `src/types/index.ts`) lưu địa chỉ mới sau sắp xếp đơn vị hành chính song song với `Address`, đồng bộ cả trên form TSĐB và thẻ đề xuất của Trợ lý AI.
+
 ---
 
 ## 2. Chọn LTV hiệu lực cho một tài sản
@@ -206,3 +211,4 @@ Tất cả ở `src/lib/collateralMath.ts` trừ khi ghi khác.
 | `cardProductCap(c, today?)` | số tiền / null | Chỉ STK; trần 90%; null nếu không phải STK |
 | `isSavingsPassbook(assetType)` | boolean | Bắt đầu `"Sổ tiết kiệm"` / `"STK"` |
 | `parseCollateralIds(c)` *(creditLimit.ts)* | `number[]` | Tách theo dấu phẩy, không `LIKE` |
+| `collateralAssetTypeGroups`, `matchCollateralAssetType`, `resolveCollateralAssetType` *(collateralAssetOptions.ts)* | danh mục / chuỗi chuẩn hóa | 14 lựa chọn 4 nhóm dùng chung cho form TSBĐ, kiểm soát sau vay và thẻ AI |

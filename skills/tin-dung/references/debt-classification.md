@@ -140,9 +140,10 @@ nhóm hiệu lực = Math.max(DebtGroup lưu ?? 1, nhóm tự tính từ số ng
 
 | Nơi | Cách tính | Ghi chú |
 | :--- | :--- | :--- |
-| Dashboard — memo `debtGroupByContract` (`src/components/views/DashboardView.tsx`) | duyệt kỳ chưa `IsPaid`, lấy `maxOverdue` qua `daysUntil`, rồi `Math.max(c.DebtGroup ?? 1, debtGroupFromOverdueDays(maxOverdue))` | Dùng `daysUntil` (UTC, `Math.round`) trên `DuePeriodRow` — chỉ có cờ `IsPaid`, không có đủ trường để gọi `isScheduleFullySettled` |
-| Portfolio — `effectiveDg` (`src/components/portfolio/KunnTable.tsx`) | `getAutoDebtGroupInfo(cSchedules)` rồi `Math.max(c.DebtGroup ?? 1, autoDebt.debtGroup)` | Hiển thị kèm `({maxOverdueDays}d quá hạn)` cạnh nhãn nhóm |
-| Ngữ cảnh khách hàng — `buildCustomerContext` | tính sống qua `getAutoDebtGroupInfo` | |
+| Dashboard (`dashboardSummary` trong `src/lib/dashboard/summary.ts`) | duyệt kỳ chưa `IsPaid`, lấy `maxOverdue` qua `daysUntil`, rồi `Math.max(c.DebtGroup ?? 1, debtGroupFromOverdueDays(maxOverdue))` thành map `debtGroupByContract` | Dùng `daysUntil` (UTC, `Math.round`) trên `DuePeriodRow` (chỉ có cờ `IsPaid`, không đủ trường cho `isScheduleFullySettled`) |
+| Báo cáo đến hạn (`kunnDebtGroup` trong `src/lib/reports/debtGroup.ts`) | tính `overdue` từ các kỳ chưa `IsPaid` qua `daysUntil`, rồi `Math.max(contract.DebtGroup ?? 1, debtGroupFromOverdueDays(overdue))` | Kết hợp `groupPeriodsByContract` và `matchesDebtGroup` cho bộ lọc `all` / `group1` / `group2to5` |
+| Portfolio (`effectiveDg` trong `src/components/portfolio/KunnTable.tsx`) | `getAutoDebtGroupInfo(cSchedules)` rồi `Math.max(c.DebtGroup ?? 1, autoDebt.debtGroup)` | Hiển thị kèm `({maxOverdueDays}d quá hạn)` cạnh nhãn nhóm |
+| Ngữ cảnh khách hàng (`buildCustomerContext`) | tính sống qua `getAutoDebtGroupInfo` | |
 
 Khi thêm chỗ mới hiển thị nhóm nợ, **phải** dùng công thức `max` này, đừng đọc thẳng cột lưu.
 
@@ -283,7 +284,7 @@ Memo danh sách đến hạn trong `DashboardView.tsx` dùng các ngưỡng riê
 | HĐTD (HMTD) đến hạn | `<= 45` |
 | TSĐB hết hiệu lực định giá | `<= 30` |
 
-Bộ lọc "chỉ Nhóm 1" ở Dashboard dùng **nhóm hiệu lực** (`debtGroupByContract.get(id) ?? c.DebtGroup ?? 1`), không đọc thẳng cột lưu.
+Bộ lọc "chỉ Nhóm 1" ở Dashboard và Trung tâm báo cáo dùng **nhóm hiệu lực** (`debtGroupByContract` trong `src/lib/dashboard/summary.ts` và `kunnDebtGroup` / `matchesDebtGroup` trong `src/lib/reports/debtGroup.ts`), không đọc thẳng cột lưu.
 
 ### 8.5 In danh sách
 
@@ -309,6 +310,8 @@ Bộ lọc "chỉ Nhóm 1" ở Dashboard dùng **nhóm hiệu lực** (`debtGrou
 | Lọc / đếm danh sách theo hạn | `filterByDue` / `countByDue` | `dueList.ts` |
 | Mốc thu lãi tháng hiện tại | `monthlyDueInfo` | `dueList.ts` |
 | Dựng & in bảng danh sách hạn | `buildDueListHtml` / `openPrintWindow` | `dueList.ts` |
+| Tổng hợp nhóm nợ Dashboard | `dashboardSummary` | `dashboard/summary.ts` |
+| Nhóm nợ & bộ lọc cho báo cáo | `kunnDebtGroup` / `matchesDebtGroup` / `groupPeriodsByContract` | `reports/debtGroup.ts` |
 | Cron nâng nhóm nợ hàng đêm | `refresh_all_debt_groups()` | migration 57 |
 
 Hằng số: `PENALTY_COUNTS_TOWARD_SETTLEMENT` (`loanMath.ts`), `DEFAULT_PRINCIPAL_PENALTY_MULTIPLIER = 1.5`, `DEFAULT_INTEREST_PENALTY_RATE = 0.10` (`stkPledge.ts`), `UPCOMING_DAYS = 5` (`duePeriod.ts`).
@@ -320,7 +323,7 @@ Hằng số: `PENALTY_COUNTS_TOWARD_SETTLEMENT` (`loanMath.ts`), `DEFAULT_PRINCI
 1. **Ba cách làm tròn số ngày quá hạn không đồng nhất** — đây là điểm dễ gây lệch 1 ngày ở ca biên nhóm nợ:
    - `getAutoDebtGroupInfo` và cron migration 57: **floor** (chỉ tính ngày đã qua trọn vẹn).
    - `calculateOverdueDaysFromDates` / `overdueDaysOfSchedule`: **ceil** (dùng cho tính phạt).
-   - Dashboard `debtGroupByContract`: qua `daysUntil` (`Math.round`, mốc UTC).
+   - Dashboard (`src/lib/dashboard/summary.ts`) và báo cáo (`src/lib/reports/debtGroup.ts`): qua `daysUntil` (`Math.round`, mốc UTC).
    Cùng một khoản, ngay ranh giới (ví dụ đúng 10 ngày lúc nửa đêm) có thể ra nhóm lệch nhau 1 bậc giữa Dashboard và Portfolio. Chưa có test khóa sự đồng nhất này — nếu cần chuẩn hóa nên gom về một hàm.
 
 2. **Phạm vi kỳ được đếm khác nhau giữa các đường tính nhóm:**

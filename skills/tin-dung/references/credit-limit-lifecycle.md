@@ -85,7 +85,7 @@ Công thức trung tâm, nhưng `used` **phụ thuộc loại sản phẩm** (xe
 ```
 used   = revolving ? Σ(dư nợ KUNN còn hiệu lực) : Σ(đã nhận nợ, kể cả KUNN đã tất toán)
 headroom = max(0, granted − used)
-available = (hết hiệu lực | chưa hiệu lực | đã đóng) ? 0 : headroom
+available = (hết hiệu lực | chưa hiệu lực | đã đóng | đã bị tái tục) ? 0 : headroom
 ```
 
 | Cơ sở trừ hạn mức | Sản phẩm | Vì sao |
@@ -93,9 +93,7 @@ available = (hết hiệu lực | chưa hiệu lực | đã đóng) ? 0 : headro
 | **Dư nợ** hiện hữu | HMTD tuần hoàn (`revolving`) | Trả nợ là **giải phóng** hạn mức, rút lại được |
 | **Tổng đã nhận nợ** (gồm cả KUNN tất toán) | Cho vay từng lần | Đã giải ngân là hết, không rút lại được |
 
-Phân biệt `headroom` vs `available`: `headroom` chỉ xét dư nợ, **chưa** xét hiệu lực —
-giữ lại để đối chiếu. `available` mới là số **giải ngân được thật**: HĐTD hết hiệu lực,
-chưa hiệu lực hoặc đã đóng đều cho `available = 0` dù `headroom` còn.
+Phân biệt `headroom` vs `available`: `headroom` chỉ xét dư nợ, chưa xét hiệu lực, giữ lại để đối chiếu. `available` mới là số giải ngân được thật: HĐTD hết hiệu lực, chưa hiệu lực, đã đóng hoặc đã có HĐTD chưa đóng tái tục (`renewedBy !== null`) đều cho `available = 0` dù `headroom` còn.
 
 ---
 
@@ -187,8 +185,8 @@ Với mỗi HĐTD:
 | `disbursedCumulative` | Σ `kunnPrincipal` của **mọi** KUNN (gồm đã tất toán) |
 | `revolving` | `isRevolvingCredit(cc.LoanMethod)` — bản `loanProductRules` |
 | `headroom` | `max(0, granted − (revolving ? outstanding : disbursedCumulative))` |
-| `available` | 0 nếu hết/chưa hiệu lực/đã đóng; ngược lại = `headroom` |
-| `blockReason` | Câu giải thích vì sao không giải ngân được ("HĐTD đã tất toán" / hết hiệu lực / chưa hiệu lực / "Đã dùng hết hạn mức" hoặc "Vay từng lần đã giải ngân, không giải ngân thêm") |
+| `available` | 0 nếu hết hiệu lực, chưa hiệu lực, đã đóng hoặc đã bị tái tục (`renewedBy !== null`); ngược lại = `headroom` |
+| `blockReason` | Câu giải thích vì sao không giải ngân được ("HĐTD đã tất toán" / "HĐTD đã được tái tục bởi …" / hết hiệu lực / chưa hiệu lực / "Đã dùng hết hạn mức" hoặc "Vay từng lần đã giải ngân, không giải ngân thêm") |
 | `activeKunnCount` | Số KUNN đang vay theo đúng điều kiện của `outstanding` |
 | `isEmpty` | `activeKunnCount === 0` |
 | `renewedBy` | HĐTD **chưa đóng** có `RenewsCreditContractId` trỏ HĐTD này (xem §10, "Tái tục HĐTD"); `null` nếu chưa bị tái tục |
@@ -424,8 +422,9 @@ Người dùng chọn **đánh dấu tái tục bằng tay**, dư nợ cũ giữ
   Chỉ thêm cột, không đụng dữ liệu; gỡ bằng `supabase/rollbacks/83_hdtd_tai_tuc_rollback.sql`.
 - **Hiệu lực:** `summarizeCreditContracts` gán `renewedBy` = HĐTD **chưa đóng** đang tái tục nó;
   `isCurrentGrantedLimit` bỏ HĐTD có `renewedBy` (Dashboard, màn khoản vay, ngữ cảnh khách không
-  còn cộng hạn mức cũ). Dư nợ và `available` của HĐTD cũ vẫn tính riêng, **không trừ** vào HĐTD
-  mới. HĐTD tái tục mà đã đóng thì không còn thay HĐTD cũ.
+  còn cộng hạn mức cũ). Dư nợ của HĐTD cũ vẫn giữ riêng (không trừ vào HĐTD mới), còn `available`
+  của HĐTD đã bị tái tục bằng **0** (`blockReason = "HĐTD đã được tái tục bởi …"`) để chặn giải
+  ngân thêm trên hợp đồng cũ. HĐTD tái tục mà đã đóng thì không còn thay HĐTD cũ.
 - **Chọn HĐTD bị tái tục** (`renewalCandidates`, `src/lib/hdtdRenewal.ts`): chỉ HĐTD **bắt đầu
   trước** ngày hiệu lực của HĐTD đang tạo/sửa — kể cả HĐTD đã tất toán; chưa nhập ngày hiệu lực thì
   không có lựa chọn. Bỏ chính nó, HĐTD đã bị HĐTD khác (chưa đóng) tái tục, và HĐTD đang tái tục
@@ -461,6 +460,10 @@ Tái tục tạo HĐTD mới. Gia hạn phê duyệt giữ nguyên HĐTD, ngày 
   được lịch thì tất toán nhiều khoản chặn khoản đó.
 - Quy ước đã chốt: kỳ cuối của khoản trả góp hằng tháng (kỳ cố định ngày 15) có thể **sớm hơn**
   ngày đáo hạn KUNN 1–23 ngày; giữ nguyên, không dời về ngày đáo hạn.
+- **Ba RPC nguyên tử ở CSDL cho vòng đời KUNN:**
+  - `save_kunn_bundle` (`saveKunnBundleAPI` trong `loanContractApi.ts`, dùng kế hoạch từ `planKunnSave` trong `kunnSavePlan.ts`): lưu KUNN cùng thay đổi/xóa kỳ lịch trả nợ trong một giao dịch.
+  - `delete_kunn_with_schedule` (`deleteContractAPI` trong `loanContractApi.ts`): xóa KUNN cùng toàn bộ lịch trả nợ trong một giao dịch.
+  - `apply_early_settlement` (`applyEarlySettlementAPI` trong `settlementApi.ts`, migration `20261224093000`): xóa kỳ tương lai chưa phát sinh thanh toán, cập nhật/thêm kỳ tất toán và đánh dấu `IsSettled = true`, `CurrentBalance = 0`, `SettledDate`, `DebtGroup = 1` trong một giao dịch.
 
 ---
 

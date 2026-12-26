@@ -7,12 +7,15 @@ nằm trong hàm SQL `SECURITY DEFINER` ở schema `app_team`, client chỉ ki�
 **Migration:** `supabase/migrations/20261020103219_team_membership_read_scope.sql`,
 `20261020110208_team_membership_statement_time.sql`, `20261020111441_team_kpi_period_targets.sql`,
 `20261020112341_team_kpi_observation_import.sql`, `20261020113521_team_kpi_period_close.sql`,
-`20261020115051_team_read_request_scope.sql`, `20261020134007_loan_progress_team_assignment.sql`
-(cùng `20261020134855_…`, `20261020135338_loan_progress_assignee.sql` cho Báo cáo tiến độ).
+`20261020115051_team_read_request_scope.sql`, `20261020134007_loan_progress_team_assignment.sql`,
+`20261020134855_loan_progress_editor_customer_guard.sql`, `20261020135338_loan_progress_assignee.sql`,
+`20261207090000_department_dashboard_and_loan_tracking.sql`, `20261216081611_report_staff_directory.sql`,
+`20261217063632_kpi_reconciliation_history.sql`, `20261223194500_p0_security_and_srbo_rls_fixes.sql`.
 
 **Tệp mã chính:** `src/lib/kpiImport.ts`, `src/lib/kpiReport.ts`, `src/lib/kpiDashboard.ts`,
-`src/lib/kpiTargets.ts`, `src/lib/kpiExcel.ts`, `src/lib/teamPermissions.ts`,
-`src/lib/api/{teamApi,kpiTargetsApi,kpiObservationApi,kpiDashboardApi}.ts`, `src/components/team/`.
+`src/lib/kpiTargets.ts`, `src/lib/kpiExcel.ts`, `src/lib/kpiReconciliation.ts`, `src/lib/rboKpiReference.ts`,
+`src/lib/staffDirectory.ts`, `src/lib/teamPermissions.ts`,
+`src/lib/api/{teamApi,kpiTargetsApi,kpiObservationApi,kpiDashboardApi,kpiReconciliationApi}.ts`, `src/components/team/`.
 
 ---
 
@@ -106,14 +109,12 @@ Hàm trong `app_team` (đều kiểm `account_active()` = chưa bị ban tính t
 
 | Hàm | Đúng khi |
 | :--- | :--- |
-| `can_view_team(t)` | `is_admin()` hoặc đang là thành viên (bất kỳ vai trò) của team `t` đang hoạt động |
-| `can_lead_team(t)` | `is_admin()` hoặc đang là Leader của team `t` đang hoạt động |
-| `can_manage_teams()` | Master Admin |
+| `can_view_team(t)` | `can_read_department_reports()` (Admin hoặc SRBO) hoặc đang là thành viên (bất kỳ vai trò) của team `t` đang hoạt động |
+| `can_lead_team(t)` | `can_read_department_reports()` (Admin hoặc SRBO) hoặc đang là Leader của team `t` đang hoạt động |
+| `can_manage_teams()` | Chỉ Master Admin (`is_admin()` sau migration `20261207090000`) |
 | `can_read_customer(c)` | Request có header `x-team-read: 1` **và** người gọi đang là Leader của team mà chủ khách hàng (`Customers.OwnerId`) đang là thành viên |
 
-`is_admin()` gồm cả `user_admin`, nên User Admin đọc được mọi team, danh bạ, chỉ tiêu, số thực hiện và
-audit, và qua được `can_lead_kpi_period` khi phân bổ chỉ tiêu thành viên. User Admin không gán được
-thành viên/Leader và không làm được các thao tác cần `can_manage_teams()`.
+Từ migration `20261207090000`, `is_admin()` chỉ còn nhận `master_admin`. Migration `20261223194500_p0_security_and_srbo_rls_fixes.sql` chuyển `can_view_team`, `can_lead_team` và policy đọc/ghi `LoanProgressEntries` sang `public.can_read_department_reports()` (`master_admin` hoặc `user_admin`). Kết hợp với migration `20261216081611_report_staff_directory.sql` (`app_team.srbo_reports()`), SRBO đọc được mọi team, danh bạ, chỉ tiêu, số thực hiện, bảng đối soát KPI, audit và thực hiện các thao tác kỳ/chỉ tiêu/nhập số KPI phòng; tuy nhiên SRBO vẫn không gán được thành viên/Leader và không thực hiện các thao tác cần `can_manage_teams()`.
 
 Policy `team_read` (chỉ SELECT) được thêm vào 13 bảng hồ sơ: `Customers`, `CreditContracts`,
 `LoanContracts`, `Collaterals`, `MortgageContracts`, `CardContracts`, `PostLoanControlRecords` và các
@@ -124,8 +125,8 @@ bảng con (`RepaymentSchedules`, `CollateralAppraisals`, …). Header `x-team-r
 không view nào gắn hai component này.
 
 Báo cáo tiến độ (`LoanProgressEntries.TeamId`): đọc khi `can_view_team(TeamId)`; ghi khi
-`can_write_progress_team(TeamId)` = team hoạt động và `can_lead_team` (Leader hoặc admin). Member chỉ đọc.
-Dòng cũ `TeamId IS NULL` chỉ chủ dòng hoặc admin đọc.
+`can_write_progress_team(TeamId)` = team hoạt động và `can_lead_team` (Leader, Admin hoặc SRBO). Member chỉ đọc.
+Dòng cũ `TeamId IS NULL` chỉ chủ dòng, Admin hoặc SRBO đọc và sửa (`can_read_department_reports()`).
 
 ---
 
@@ -284,6 +285,14 @@ Một trang `/kpi-forecast` có hai tab (dải tab chung `WorkspaceTabs`), đề
 `managedLoan` 200 so với 204, `fees` 136 so với 132; bộ CSO/PFC khác nhiều hơn). Đợt có bộ số riêng theo
 phụ lục thông báo; tab gốc giữ nguyên. Đừng "đồng bộ" hai bảng. Đợt sau chỉ thêm một mục vào `KPI_CAMPAIGNS`.
 
+### 9b. Đối soát KPI, bảng tra cứu RBO và danh bạ nhân sự
+
+- **Đối soát KPI theo tháng** (`src/lib/kpiReconciliation.ts`, `src/lib/api/kpiReconciliationApi.ts`, migration `20261217063632_kpi_reconciliation_history.sql`):
+  - `readReconciliation` / `parseReconciliation` đọc sheet `DSNS` (giới hạn 5 MB, 10.000 dòng, 256 cột), tách tháng `YYYY-MM` từ ngày `DDMMYYYY` trong tên tệp, kiểm tiêu đề dòng 6 (`Tên TTKD`, `Mã NV`, `Họ và tên`) và cặp cột `TH - ...` / `Điểm - ...`, lọc nhân sự tại `TTKD Nguyễn Ảnh Thủ` (loại danh sách ngoại lệ bằng băm SHA-256).
+  - Lưu vào bảng `public.kpi_reconciliation_months(team_id, month, labels, data)` với khóa chính `(team_id, month)`, ràng buộc đúng 54 nhãn cột (`labels`) và 1–10.000 dòng (`data`). RLS cho phép đọc, thêm và ghi đè theo `app_team.can_lead_team(team_id)` (Admin, SRBO và Leader team).
+- **Bảng tra cứu chỉ tiêu RBO** (`src/lib/rboKpiReference.ts`, `RboKpiReferenceTable.tsx` trong `/admin/kpi`): giữ bảng 7 chỉ tiêu chuẩn cho 6 bậc `RBO1`–`RBO6` (tăng ròng dư nợ, tăng ròng huy động CKH bình quân, tăng ròng CASA bình quân, quản lý quy mô dư nợ, doanh số phí, số lượng KH active, số lượng thẻ tín dụng active) để tra cứu nhanh mà không phụ thuộc kỳ KPI đang chọn.
+- **Danh bạ nhân sự** (`src/lib/staffDirectory.ts`, RPC `public.report_staff_directory()` ở migration `20261216081611_report_staff_directory.sql`): kết hợp `LoanOfficers` với thông tin tài khoản (`UserRoles`: `EmployeeCode`, `Role`, `RboLevel`) để suy chức danh (`accountPosition`, `roleForPosition` theo 4 nhóm vai trò `RBO`, `SRBO`, `PFC`, `GDV`), chia hai nhóm `Nhân sự kinh doanh` và `Nhân sự quầy`, hỗ trợ xuất Excel hai sheet qua `staffWorkbook`.
+
 ---
 
 ## 10. Những chỗ dễ sai
@@ -299,8 +308,7 @@ phụ lục thông báo; tab gốc giữ nguyên. Đừng "đồng bộ" hai b�
    viên đang tải. Ngược lại người mới vào sau mốc qua client nhưng bị server từ chối.
 3. **Không ghi thẳng bảng.** `authenticated` chỉ có SELECT trên bảng KPI; mọi ghi qua RPC. Sửa quy tắc
    thì sửa hàm `app_team.*` bằng migration mới, giữ `SECURITY DEFINER`, `search_path = ''` và khóa advisory chung.
-4. **`is_admin()` gồm User Admin.** Thêm policy dựa trên `can_view_team`/`can_lead_team` là mở cho cả
-   User Admin. Nếu chỉ muốn Master Admin, dùng `can_manage_teams()`.
+4. **Phân biệt `is_admin()` với `can_read_department_reports()`.** Sau migration `20261207090000`, `is_admin()` chỉ còn `master_admin`, còn `can_view_team`/`can_lead_team` (cập nhật ở `20261223194500`) dùng `can_read_department_reports()` nên mở cho cả Admin và SRBO. Nếu thao tác chỉ dành riêng cho Master Admin, dùng `can_manage_teams()` hoặc `is_admin()`.
 5. **Không bỏ header `x-team-read`.** Thiếu điều kiện header thì Leader đọc khách của cả team ở mọi màn,
    kể cả Dashboard cá nhân.
 6. **Revision là dấu kiểm.** Đừng tự tăng `p_revision` ở client để "ép" công bố; lỗi `40001` nghĩa là phải xem trước lại.
@@ -321,7 +329,9 @@ phụ lục thông báo; tab gốc giữ nguyên. Đừng "đồng bộ" hai b�
 | `assign_team_member` | Chỉ Master Admin; Leader mới tự hạ Leader cũ thành member; chặn chuyển Leader khi chưa có người thay |
 | `team_member_directory` | Thành viên đang hiệu lực + tên; chỉ Leader/admin |
 | `guard_membership` (trigger) | Không sửa lịch sử, không chồng lấn người/Leader |
-| `can_view_team` / `can_lead_team` / `can_manage_teams` | Nền tảng mọi policy; hai hàm đầu có `is_admin()` |
+| `can_view_team` / `can_lead_team` / `can_manage_teams` | Nền tảng mọi policy; hai hàm đầu dùng `can_read_department_reports()` (Admin và SRBO), `can_manage_teams` chỉ Master Admin |
+| `report_staff_directory` | Trả danh bạ tài khoản (`UserRoles`) kèm `EmployeeCode`, `RboLevel` cho Admin/SRBO (migration `20261216081611`) |
+| `kpi_reconciliation_months` (bảng) | Lưu dữ liệu đối soát KPI từng tháng theo `(team_id, month)`, RLS theo `can_lead_team(team_id)` (migration `20261217063632`) |
 | `can_read_customer` | Leader đọc hồ sơ thành viên, chỉ khi có header `x-team-read: 1` |
 | `create_kpi_period` | Master Admin, ngày đầu tháng, unique theo team-tháng |
 | `save_kpi_target` | Ngân sách (Master) / phân bổ (Leader, admin); version, không vượt ngân sách |
@@ -345,7 +355,11 @@ phụ lục thông báo; tab gốc giữ nguyên. Đừng "đồng bộ" hai b�
 | `useKpiImport`, `useKpiTargets`, `useTeamKpiDashboard` | Hook của màn nhập, chỉ tiêu, báo cáo |
 | `calculateKpiForecast`, `kpiBonusTiers` (`kpiForecast.ts`) | Tab Dự báo KPI |
 | `calculateKpiCampaign`, `activeKpiCampaign` (`kpiCampaign.ts`), `KPI_CAMPAIGNS` (`kpiCampaigns.ts`) | Tab KPI theo đợt |
-| `src/lib/ai/tools/docKpiVaTienDo.ts` | Công cụ AI đọc KPI và tiến độ |
+| `readReconciliation`, `parseReconciliation` (`kpiReconciliation.ts`) | Đọc sheet `DSNS` đối soát KPI theo tháng, lọc theo chi nhánh |
+| `fetchReconciliations`, `saveReconciliations` (`api/kpiReconciliationApi.ts`) | Đọc/ghi bảng `kpi_reconciliation_months` |
+| `RBO_KPI_RANKS`, `RBO_KPI_REFERENCE` (`rboKpiReference.ts`) | Bảng tra cứu 7 chỉ tiêu chuẩn RBO1–RBO6 |
+| `staffDirectory`, `staffWorkbook`, `accountPosition` (`staffDirectory.ts`) | Ghép `LoanOfficers` với tài khoản, phân nhóm nhân sự kinh doanh/quầy và xuất Excel |
+| `src/lib/ai/tools/docKpiVaTienDo.ts`, `docKpiNhanSu.ts` | Công cụ AI đọc KPI, tiến độ và đối soát KPI từng nhân sự |
 
 ### Kiểm thử
 

@@ -26,7 +26,7 @@ Khi xuất `.xlsx` / `.docx` / `.pptx`, hệ thống sinh **tệp OOXML thật**
 
 **Không nhúng thư viện ngoài** cho việc này — cùng lý lẽ với việc không nhúng thư viện PDF: mọi thứ tự dựng bằng `ooxml.ts`. Kiểm chứng không dừng ở test đơn vị: sinh tệp ra đĩa rồi cho bộ đọc OOXML thật (**openpyxl / python-docx / python-pptx**) đọc lại — mở được thì Office mở được (lưu ý python-pptx **dễ tính hơn** PowerPoint, bỏ qua vài lỗi thứ tự lược đồ).
 
-Còn sót lại HTML `.xls` (hai tab `Công cụ 1`, `Công cụ 4`) vì chúng cần màu + gộp ô mà `xlsxWriter` hiện chỉ làm lưới trơn — đây là **nợ kỹ thuật đã biết**, không phải mẫu để noi theo.
+Cả `Tool1LoanScheduleCalc.tsx` (Công cụ 1, dùng `buildXlsx` và `exportScheduleWithFormulas`) lẫn `Tool4RateReductionCalc.tsx` (Công cụ 4, dùng `buildRateReductionQuickSheet`/`buildRateReductionTdhSheet` trong `src/lib/rateReductionExport.ts` và `buildXlsx`) đều đã chuyển sang xuất **`.xlsx` OOXML thật** qua `xlsxWriter.ts` và `downloadBytes`, không còn xuất HTML `.xls`.
 
 ---
 
@@ -144,7 +144,7 @@ Tờ lãi suất có quy ước trình bày riêng (đầu tờ nền trắng, l
 
 `filterByDue` (`dueList.ts`): đến hạn **hôm nay** (mốc 0) tính là "sắp đến hạn", **chưa** quá hạn — khớp cách phân nhóm nợ; thiếu số ngày cũng coi là sắp đến hạn để dòng không biến mất khỏi cả hai bộ lọc.
 
-`KENH_GUI_KHACH` chỉ gồm `quay` và `online` — có **test riêng** khẳng định chuỗi FTP không xuất hiện trong tờ in (tờ chào khách chỉ chứa thông tin đã công bố).
+Mặc định tờ lãi suất gửi khách chỉ in kênh khách hàng (`quay`, `online`), không in FTP; chỉ khi truyền `includeFtp: true` (hoặc `channel: 'ftp'`) cho bản nội bộ mới bổ sung bảng FTP mua (VOF) chương trình.
 
 ---
 

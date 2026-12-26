@@ -21,9 +21,10 @@ Mô hình quyền là **ba vai + quyền sở hữu dữ liệu**, cài ở tầ
 
 | Thành phần | Vai trò |
 | :--- | :--- |
-| Bảng `UserRoles("UserId","Role")` | `Role` chỉ nhận `'master_admin'`, `'user_admin'` hoặc `'user'` (CHECK, migration 60). Hai admin xem/sửa mọi KH; user = **chỉ KH mình phụ trách**. |
-| Cột `Customers.OwnerId uuid` | Người phụ trách. **`NULL` = chỉ admin nhìn thấy** (không phải "mọi người thấy"). Admin đổi được `OwnerId` (gán/chuyển KH); user thì không. |
-| `is_admin()` / `is_master_admin()` | `SECURITY DEFINER`; `is_admin()` = master hoặc user_admin, `is_master_admin()` chỉ master (xóa vĩnh viễn KH, ghi `UserRoles`). |
+| Bảng `UserRoles("UserId","Role")` | `Role` chỉ nhận `'master_admin'`, `'user_admin'` hoặc `'user'` (CHECK, migration 60). `master_admin` (Admin) xem/sửa mọi KH; `user_admin` (SRBO) chỉ đọc hồ sơ tín dụng của phòng (bị chặn ghi ở RLS); `user` (RBO) chỉ thao tác KH mình phụ trách. |
+| Cột `Customers.OwnerId uuid` | Người phụ trách. **`NULL` = chỉ Admin và SRBO nhìn thấy** (không phải "mọi người thấy"). Chỉ Admin (`is_admin()`) đổi được `OwnerId` (gán/chuyển KH). Trigger `prevent_srbo_customer_assignment` (migration `20261207090000`) chặn gán `OwnerId` cho tài khoản `user_admin` (SRBO). |
+| `is_admin()` / `is_master_admin()` / `can_read_department_reports()` / `is_srbo()` | Đều `SECURITY DEFINER`. Từ migration `20261207090000`, `is_admin()` chỉ còn nhận `master_admin` (trùng `is_master_admin()`); `can_read_department_reports()` nhận `master_admin` hoặc `user_admin`; `is_srbo()` nhận `user_admin`. |
+| Policy `srbo_read` & `srbo_block_*` | Trên 16 bảng hồ sơ (`Customers`, `CreditContracts`, `LoanContracts`, `RepaymentSchedules`, `Collaterals`, `CardContracts`, `MortgageContracts`, `SavingsBooks`, `PledgeLoans`…), SRBO được `SELECT` toàn phòng nhưng bị chặn `INSERT`/`UPDATE`/`DELETE` bằng policy RESTRICTIVE. |
 | `can_access_customer(cid)` | `is_admin() OR Customers.OwnerId = auth.uid()`. |
 | `can_access_contract(id)` | Suy quyền qua `LoanContracts → Customers.OwnerId`. |
 | `can_access_collateral(id)` | Suy quyền qua `Collaterals → Customers.OwnerId` (migration 08). |
@@ -81,6 +82,8 @@ Hằng số & luật độ dài (đọc thẳng từ code, không phải nhớ):
 
 Ngoài kiểm tra còn có `parseRawCustomerText(raw)` — bóc CIF/CCCD/điện thoại/email/STK/tên/địa chỉ từ đoạn văn bản dán vào (dùng regex nhãn, có nhánh dự phòng tách theo `|`/tab). Đây là tiện ích nhập nhanh, không phải ràng buộc.
 
+**Khóa lạc quan chống ghi đè hồ sơ (`Customers.ProfileVersion`, migration `92_customer_profile_version.sql`).** Cột `"ProfileVersion" bigint NOT NULL DEFAULT 1` tự tăng thêm 1 trước mỗi lệnh `UPDATE` nhờ trigger `bump_customer_profile_version` (thu hồi `EXECUTE` từ `public, anon, authenticated`). Khi cập nhật hồ sơ đã có, `saveCustomerAPI` bắt buộc kiểm `ProfileVersion != null`, lọc `.eq('Id', id).eq('ProfileVersion', ProfileVersion)` và kiểm dòng trả về; nếu không cập nhật được dòng nào (phiên khác vừa sửa hồ sơ hoặc tài khoản mất quyền) thì ném lỗi yêu cầu tải lại trang trước khi lưu.
+
 > Đo trước khi đặt luật (10/08/2026, ghi trong `CONVENTIONS.md`): 14/14 CCCD hiện có đều 12 số, 11/11 điện thoại đều 10 số — luật không khoá ai khỏi sửa hồ sơ cũ.
 
 ---
@@ -118,9 +121,10 @@ Tab KH tiền gửi hiện tên và lọc theo nhân sự thuộc Bộ phận gi
 Ba điều kiện, thiếu một là hỏng, và cả ba từng cùng hỏng một lúc.
 
 **(1) Kiểm tra ràng buộc trước.** `customerStatus.ts` cung cấp bộ đếm và thông báo:
-- `CustomerLinkCounts { kunn, hdtd, collaterals, cards }`.
-- `customerDeleteBlockers(counts)` — trả danh sách "N khoản vay (KUNN)", "N hợp đồng tín dụng", "N tài sản bảo đảm", "N thẻ tín dụng" cho những loại có số lượng > 0.
-- `customerDeleteBlockedMessage(blockers)` — ghép thành thông báo chặn, **luôn nêu lối thoát là lưu trữ** ("…hoặc lưu trữ hồ sơ nếu chỉ muốn ẩn khỏi danh sách").
+- `CustomerLinkCounts { kunn, hdtd, collaterals, cards, mortgages }` (tải song song 5 bảng qua `fetchCustomerLinkCountsAPI` trong `customerApi.ts`).
+- `customerDeleteBlockers(counts)` trả danh sách "N khoản vay (KUNN)", "N hợp đồng thế chấp", "N hợp đồng tín dụng", "N tài sản bảo đảm", "N thẻ tín dụng" cho những loại có số lượng > 0.
+- `customerDeleteBlockedMessage(blockers)` ghép thành thông báo chặn, **luôn nêu lối thoát là lưu trữ** ("…hoặc lưu trữ hồ sơ nếu chỉ muốn ẩn khỏi danh sách").
+- Ở tầng CSDL, khóa ngoại `ON DELETE RESTRICT` trên `SavingsBooks.CustomerId` và `PledgeLoans.CustomerId` (`76_huy_dong_cam_co.sql`) cũng chặn xóa khách hàng nếu còn sổ tiết kiệm hoặc khoản vay cầm cố; lỗi Postgres `23503` được `deleteCustomerAPI` bắt và dịch sang tiếng Việt.
 
 **Vì sao nêu số lượng từng loại?** Để banker biết gỡ từ đâu — cùng khuôn với `deleteCollateralAPI`. Phần lớn trường hợp bấm xoá thực ra chỉ muốn hồ sơ biến khỏi danh sách → luôn gợi ý lưu trữ.
 

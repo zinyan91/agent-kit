@@ -7,12 +7,13 @@ Tài liệu này là nguồn sự thật cho mô hình bảo mật và quy ướ
 1. [Vì sao RLS là lớp phòng thủ duy nhất](#1-vì-sao-rls-là-lớp-phòng-thủ-duy-nhất)
 2. [Đăng nhập: bắt buộc, không tự đăng ký](#2-đăng-nhập-bắt-buộc-không-tự-đăng-ký)
 3. [Ba vai trò: master_admin, user_admin, user](#3-ba-vai-trò-master_admin-user_admin-user)
-   - [3b. Cờ module theo tài khoản](#3b-cờ-module-theo-tài-khoản-migration-65)
+   - [3b. Cờ module theo tài khoản](#3b-cờ-module-theo-tài-khoản-migration-65--20261208101824)
 4. [RLS bật 100% bảng — kể cả bảng chưa dùng](#4-rls-bật-100-bảng--kể-cả-bảng-chưa-dùng)
 5. [Các hàm hỗ trợ RLS](#5-các-hàm-hỗ-trợ-rls)
 6. [Chính sách (policy) từng bảng](#6-chính-sách-policy-từng-bảng)
    - [6b. Kho lưu trữ Google Drive: token và phạm vi](#6b-kho-lưu-trữ-google-drive-token-và-phạm-vi)
-   - [6c. Bảng mới từ migration 80–89](#6c-bảng-mới-từ-migration-8089)
+   - [6c. Bảng mới từ migration 80–90](#6c-bảng-mới-từ-migration-8090)
+   - [6d. Migration siết bảo mật P0 (`20261223194500`) và P1 (`20261224093000`)](#6d-migration-siết-bảo-mật-p0-20261223194500-và-p1-20261224093000)
 7. [Sinh ID do cơ sở dữ liệu, không phải client](#7-sinh-id-do-cơ-sở-dữ-liệu-không-phải-client)
 8. [service_role không bao giờ vào client](#8-service_role-không-bao-giờ-vào-client)
 9. [SECURITY INVOKER vs SECURITY DEFINER](#9-security-invoker-vs-security-definer)
@@ -34,7 +35,7 @@ Hệ quả thực tế khi lập trình: khi RLS chặn một lệnh, PostgREST 
 
 ## 2. Đăng nhập: bắt buộc, không tự đăng ký
 
-`src/context/AuthContext.tsx` chỉ phơi ba thao tác auth: `signIn`, `signOut`, và theo dõi phiên qua `onAuthStateChange`. **Không có luồng đăng ký (`signUp`).** Tài khoản do quản trị tạo trong Supabase Dashboard rồi gán vai trò bằng SQL — xem `03_user_management.sql`.
+`src/context/AuthContext.tsx` chỉ phơi ba thao tác auth: `signIn`, `signOut`, và theo dõi phiên qua `onAuthStateChange`. **Không có luồng đăng ký (`signUp`).** Admin tạo, cập nhật và khóa tài khoản ngay trong ứng dụng qua Edge Function `admin-users` (`supabase/functions/admin-users/index.ts`); `03_user_management.sql` giữ vai trò bộ lệnh SQL tra cứu khi thao tác trực tiếp trên Supabase SQL Editor.
 
 Chi tiết đăng nhập cần biết:
 
@@ -44,7 +45,7 @@ Chi tiết đăng nhập cần biết:
 | Vai trò tra sau khi có phiên | Sau khi có `session`, một `useEffect` truy vấn `UserRoles` theo `UserId` để lấy `Role` + `FullName` | Vai trò không nằm trong JWT; nó là dữ liệu bảng nên phải đọc riêng |
 | `can(capability)` | Suy ra ở client từ ma trận trong `src/lib/permissions.ts` (`isMasterAdmin`, `isUserAdmin`, `isAdmin` chỉ là cờ tiện dùng) | Chỉ để bật/tắt UI. **Không phải** ranh giới bảo mật — ranh giới thật là `is_admin()` / `is_master_admin()` trong CSDL |
 | `roleLoading` | `true` khi đã có phiên nhưng chưa tra xong `UserRoles` | `UserScopeProvider` chờ cờ này để admin không lỡ tải dữ liệu chưa lọc |
-| Thông báo lỗi | Username không tồn tại hoặc mật khẩu sai trả cùng thông điệp, không công khai email; giới hạn 10 lượt/tên/5 phút và 200 lượt toàn hệ thống/5 phút | Limiter trong schema `app_auth`, RPC chỉ service_role gọi được; endpoint username không yêu cầu JWT vì dùng trước đăng nhập, endpoint admin-users vẫn xác minh JWT và role |
+| Thông báo lỗi | Username không tồn tại hoặc mật khẩu sai trả cùng thông điệp, không công khai email; giới hạn 10 lượt/username/5 phút và 30 lượt/IP/5 phút (migration `20261224093000`) | Limiter trong schema `app_auth`, RPC `consume_username_login_attempt(p_username, p_client_ip)` chỉ `service_role` gọi được; endpoint `username-login` không yêu cầu JWT vì dùng trước đăng nhập, endpoint `admin-users` vẫn xác minh JWT, `banned_until` và vai trò `master_admin` |
 
 Quan trọng: `can()` / `isAdmin` phía client **chỉ để trình bày**. Một user sửa biến này trong trình duyệt vẫn không vượt được RLS, vì mọi quyết định quyền thật nằm ở `is_admin()` và `is_master_admin()` chạy trong CSDL. Khi đổi ma trận quyền phải đổi **cả hai nơi**: `permissions.ts` và migration RLS.
 
@@ -79,19 +80,20 @@ RboLevel smallint NULL CHECK (RboLevel BETWEEN 1 AND 6)
 CreatedAt timestamptz DEFAULT now()
 ```
 
-Trigger `trg_guard_last_master_admin` (migration 60) chặn hạ quyền hoặc xóa Master Admin cuối cùng, tránh khóa hệ thống. Các thao tác quản trị người dùng dùng lại thường xuyên (gán vai trò theo email, bàn giao khách hàng khi nhân sự nghỉ/luân chuyển, thu hồi quyền) nằm ở `03_user_management.sql` (vẫn dùng giá trị vai trò cũ, cần đổi sang vai trò mới trước khi dùng lại). Lưu ý trình tự khi nhân sự nghỉ: **bàn giao khách hàng trước, thu hồi quyền sau** — vì `Customers.OwnerId` là khoá ngoại tới `auth.users(id)`, xoá user khi còn khách gán cho họ sẽ bị khoá ngoại chặn.
+Trigger `trg_guard_last_master_admin` (migration 60, cập nhật ở `20261224093000` để bỏ qua tài khoản đang bị ban `banned_until > now()`) chặn hạ quyền hoặc xóa Master Admin cuối cùng đang hoạt động, tránh khóa hệ thống. Các thao tác quản trị người dùng dùng lại trên SQL Editor (gán vai trò theo email, bàn giao khách hàng khi nhân sự nghỉ/luân chuyển, thu hồi quyền) nằm ở `03_user_management.sql` theo bộ vai trò chuẩn `master_admin` / `user_admin` / `user`. Lưu ý trình tự khi nhân sự nghỉ: **bàn giao khách hàng trước, thu hồi quyền sau**, vì `Customers.OwnerId` là khoá ngoại tới `auth.users(id)`, xoá user khi còn khách gán cho họ sẽ bị khoá ngoại chặn.
 
-## 3b. Cờ module theo tài khoản (migration 65)
+## 3b. Cờ module theo tài khoản (migration 65 & `20261208101824`)
 
-Admin chọn cho từng tài khoản được dùng những **module** nào; module bị tắt bị chặn ở CSDL chứ không chỉ ẩn menu. Bảy module: `credit`, `rates`, `dispatch`, `storage`, `inventory`, `quiz`, `tools`. Danh sách phải khớp ba chỗ: CHECK `UserModules_known_modules` trong `supabase/migrations/65_user_modules.sql`, `MODULE_IDS` trong `src/lib/modules.ts`, và các chính sách `mod_*`.
+Admin chọn cho từng tài khoản được dùng những **module** nào; module bị tắt bị chặn ở CSDL chứ không chỉ ẩn menu. Tám module: `credit`, `deposit`, `rates`, `dispatch`, `storage`, `inventory`, `quiz`, `tools` (module `deposit` bổ sung từ migration `20261208101824_deposit_only_crm_module.sql`). Danh sách phải khớp ba chỗ: CHECK `UserModules_known_modules` trong CSDL, `MODULE_IDS` trong `src/lib/modules.ts`, và các chính sách `mod_*`.
 
 - Bảng `UserModules(UserId, Modules text[], UpdatedAt, UpdatedBy)`. **Không có dòng = đủ mọi module** (tương thích ngược); mảng rỗng = không module nào.
 - Hàm `has_module(m)` (SECURITY DEFINER, STABLE): chưa đăng nhập → false; `can_read_department_reports()` → true; không có dòng → true; ngược lại `m = ANY(Modules)`. Admin và SRBO luôn có đủ module.
+- Tài khoản chỉ có `deposit` (không có `credit`): hàm `app_deposits.only_deposits()` trả `true`. Migration `20261208101824` áp policy RESTRICTIVE giới hạn các tài khoản này chỉ đọc/sửa hạn chế trên `SavingsBooks` của khách được phân công (`assigned_deposit_customers()`), chặn xóa sổ tiết kiệm, chặn bảng cầm cố (`PledgeLoans`, `PledgeLoanSavingsBooks`, `PledgeLoanRepayments`), `BlogPosts` và view `ContractPaidPrincipal`.
 - Chặn bằng chính sách **RESTRICTIVE** `mod_<module>` (nối AND với chính sách cũ, không sửa chính sách nào), dùng `(SELECT public.has_module('x'))` để tính một lần mỗi câu lệnh. Bảng lãi suất/vốn mở nếu có `rates` HOẶC `credit` (lập khoản vay cần bảng lãi suất). `StorageRepos` chặn theo `Kind` (dispatch/form → `dispatch`; shared/personal → `storage`). Chính sách `mod_hf_config` (khóa `SystemConfig.hf_config`, token Hugging Face cũ) và chính dòng `hf_config` đã bị **xóa ở migration 70**.
 - `UserModules`: tài khoản đọc cấu hình của mình, Admin quản lý cấu hình. Admin và SRBO luôn có đủ module.
 - `DisabledFeatures` trong migration `20261207100000_per_user_disabled_features` lưu các chức năng tắt riêng cho tài khoản. Cổng điều hướng áp dụng cờ trên sidebar, tìm kiếm và mọi đường dẫn của cùng chức năng. Cờ `reports` cũng khóa quyền đọc và ghi Báo cáo nợ, Thu nợ giải ngân và Kết quả kinh doanh qua RLS. Các bảng nghiệp vụ dùng chung tiếp tục áp quyền theo module và hồ sơ.
 - Tác dụng phụ: `has_module` trả false cho khách chưa đăng nhập nên **đóng luôn** các bảng từng mở cho `anon`/`public` (DisbursementPayees, nhóm bảng Inventory/Statement/Retail, bảng lãi suất).
-- Giới hạn: `tools` chỉ ẩn được ở giao diện (không có bảng riêng). Khóa Gemini AI lưu một chiều trong `SystemSecrets` (thu hồi mọi quyền của `anon`/`authenticated`, chỉ `service_role` truy cập qua Edge Function `gemini-proxy`), không còn nằm ở trình duyệt hay bundle JS. Tệp nằm ở Google Drive; token Drive do Edge Function `drive-token` cấp theo quyền (ghi cho admin/module `storage`, đọc cho phần còn lại).
+- Giới hạn: `tools` chỉ ẩn được ở giao diện (không có bảng riêng; riêng `BlogPosts` có policy RESTRICTIVE `mod_tools` từ `20261224093000`). Trợ lý AI chạy qua Edge Function `gemini-proxy` nối tới cầu nối Antigravity trên máy A bằng biến môi trường máy chủ (`ANTIGRAVITY_BRIDGE_URL`, `ANTIGRAVITY_BRIDGE_TOKEN`, `ANTIGRAVITY_OWNER_USER_ID`, `ANTIGRAVITY_ALL_USERS`), không còn đọc `gemini_api_key` từ `SystemSecrets` và không để bí mật ở trình duyệt. Bảng `SystemSecrets` (migration 86) vẫn khóa kín khỏi `anon`/`authenticated`. Tệp nằm ở Google Drive; token Drive do Edge Function `drive-token` cấp theo quyền (ghi cho admin/module `storage`, đọc cho phần còn lại, fail-closed khi đọc `UserModules` lỗi và có kiểm `DisabledFeatures`).
 - Gỡ: `supabase/rollbacks/65_user_modules_rollback.sql` xóa các chính sách `mod_*`, giữ bảng cờ. Kiểm bằng PGlite: `src/lib/__tests__/userModulesRls.test.ts`.
 - Áp migration 65 **trước** khi deploy mã mới: thiếu bảng thì tài khoản cấp User không nạp được cờ và thấy lỗi rõ ràng; admin không bị ảnh hưởng.
 
@@ -116,10 +118,12 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND rowsecurity = fa
 
 | Hàm | Trả về | Ý nghĩa |
 | :--- | :--- | :--- |
-| `is_admin()` | boolean | `auth.uid()` có vai trò `master_admin` hoặc `user_admin` không (migration 60). Nhiều policy cũ dùng hàm này nên User Admin tự có quyền "gần đầy đủ" |
+| `is_admin()` | boolean | Chỉ `master_admin` (migration `20261207090000_department_dashboard_and_loan_tracking.sql`; trước đó ở migration 60 gồm cả `user_admin`). Mọi policy ghi quản trị dùng hàm này |
 | `is_master_admin()` | boolean | Chỉ `master_admin` (migration 60). Dùng cho xóa vĩnh viễn KH, ghi `UserRoles`, ghi `SystemConfig` |
-| `can_access_customer(cid bigint)` | boolean | admin, hoặc `Customers.OwnerId` của `cid` = `auth.uid()` |
-| `can_access_contract(contract_id bigint)` | boolean | admin, hoặc HĐTD → `LoanContracts` → `Customers.OwnerId` = `auth.uid()` |
+| `can_read_department_reports()` | boolean | `master_admin` hoặc `user_admin` (migration `20261207090000`). Dùng cho phạm vi phòng: Tổng quan phòng, báo cáo phòng, Team/KPI |
+| `is_srbo()` | boolean | Chỉ `user_admin` (migration `20261207090000`). Dùng cho policy chỉ đọc `srbo_read` và chặn ghi `srbo_block_*` trên 16 bảng hồ sơ |
+| `can_access_customer(cid bigint)` | boolean | `is_admin()`, hoặc `Customers.OwnerId` của `cid` = `auth.uid()` |
+| `can_access_contract(contract_id bigint)` | boolean | `is_admin()`, hoặc HĐTD → `LoanContracts` → `Customers.OwnerId` = `auth.uid()` |
 
 Vì sao phải `SECURITY DEFINER`: policy trên `Customers` cần đọc `UserRoles` để biết ai là admin; nếu hàm chạy `SECURITY INVOKER`, việc đọc `UserRoles` lại kích hoạt policy của chính `UserRoles`, gây đệ quy. `SECURITY DEFINER` cho hàm đọc bảng vai trò với quyền chủ sở hữu, cắt vòng đệ quy. Cả ba khai `STABLE` và `SET search_path = public`.
 
@@ -142,7 +146,7 @@ Từ `02_enable_rls.sql`. Mọi policy đều `TO authenticated` (anon không c�
 | `Dispatches` | SELECT | `true` (TO authenticated) | Kho văn thư/lưu trữ dùng chung |
 | `Dispatches` | INSERT | `OwnerId = auth.uid()` | `OwnerId` có DEFAULT `auth.uid()` nên client không gửi cột này |
 | `Dispatches` | UPDATE | `is_admin() OR OwnerId = auth.uid()` | |
-| `Dispatches` | DELETE | `is_admin()` | Master Admin và User Admin xóa được |
+| `Dispatches` | DELETE | `is_admin()` | Chỉ Admin (`master_admin`) xóa được |
 | `StorageRepos` | SELECT | `Kind IN ('shared','dispatch') OR AssignedUserId = auth.uid() OR is_admin()` | Danh sách kho (thư mục Google Drive): Kho chung và Văn thư ai cũng thấy; kho cá nhân chỉ người được gán và admin |
 | `StorageRepos` | INSERT/UPDATE/DELETE | `is_master_admin()` | Chỉ Master Admin tạo và gán repo |
 | `Collaterals` | ALL | `can_access_customer("CustomerId")` | Suy quyền theo KH |
@@ -190,6 +194,24 @@ Hai migration chỉ thêm cột vào bảng đã có quyền sẵn: 81 (`Settled
 
 Migration 90 thêm `RatePrograms."VerifiedAt"`, `"VerifiedBy"` và hai trigger khóa chương trình lãi suất đã xác nhận (`rate_program_guard`, `rate_program_child_guard` trên 6 bảng con): chỉ admin bật `SourceVerified`, máy chủ đóng dấu người và lúc, không hạ cờ, không xóa, bản đã xác nhận chỉ đổi được ngày hiệu lực. Trigger bỏ qua khi `auth.uid()` NULL (migration, service role). Chi tiết ở `rate-programs.md` §4b; test PGlite `rateProgramVerifyRls.test.ts`.
 
+### 6d. Migration siết bảo mật P0 (`20261223194500`) và P1 (`20261224093000`)
+
+Hai migration sau đợt kiểm toán 12/2026 đóng các kẽ hở RLS, quyền thực thi hàm và tính nguyên tử dữ liệu (phủ test PGlite `p0SecurityRls.test.ts` và `p1SecurityRls.test.ts`):
+
+- **`20261223194500_p0_security_and_srbo_rls_fixes.sql` (P0):**
+  - Chuyển `app_team.can_view_team`, `app_team.can_lead_team` và policy `LoanProgressEntries` sang `can_read_department_reports()` để SRBO không bị khóa khỏi Team, KPI và Báo cáo tiến độ sau khi thu hẹp `is_admin()`.
+  - Kiểm `can_read_department_reports()` cho nhánh `debt_reports` và `deposit_reports` trong `save_kqkd_with_debt_reports`.
+  - Giữ nguyên `UploadedBy = OLD."UploadedBy"` khi `UPDATE` trên `DebtGroupReports` và `DisbursementReports` để RBO không chiếm quyền xóa kỳ báo cáo của người khác.
+  - Thêm policy RESTRICTIVE kiểm module `credit`/`deposit` cho 4 bảng `SavingsBooks`, `PledgeLoans`, `PledgeLoanSavingsBooks`, `PledgeLoanRepayments`.
+  - Bổ sung kiểm `has_module('credit')`, `app_deposits.only_deposits()` và `can_use_workspace_feature('reports')` vào `customer_portfolio_classification(_v2)` và view `ContractPaidPrincipal`; thu hồi `EXECUTE` của `refresh_all_debt_groups()` khỏi `PUBLIC, anon, authenticated`.
+- **`20261224093000_p1_security_and_data_integrity.sql` (P1):**
+  - Bổ sung RPC nguyên tử `apply_early_settlement` (SECURITY INVOKER) cho tất toán trước hạn KUNN và đồng bộ công thức view `ContractPaidPrincipal` với `paidPrincipalOf`.
+  - Siết 3 trigger `stamp_loan_settled`, `stamp_credit_contract_closed`, `stamp_schedule_paid` để máy chủ luôn giữ quyền đóng dấu `SettledAt`/`ClosedAt`/`PaidRecordedAt` và ép `CurrentBalance = 0` khi tất toán.
+  - Cập nhật `consume_username_login_attempt(p_username, p_client_ip)` giới hạn theo cả IP (30 lượt/5 phút) lẫn username (10 lượt/5 phút).
+  - Thu hồi `EXECUTE` từ `PUBLIC, anon` trên các hàm helper `public.*` (chỉ cấp cho `authenticated`) và thu hồi từ cả `authenticated` đối với các hàm trigger.
+  - Cập nhật `guard_last_master_admin()` bỏ qua `master_admin` đang bị ban (`banned_until > now()`).
+  - Đóng dấu `CreatedBy`/`AuthorId` và siết quyền ghi trên `AiAnswerCache`, `BlogPosts` (thêm `mod_tools`, chỉ Admin ghim bài), `InventoryCategoryTemplates` (chỉ Admin xóa), siết `app_deposits.guard_assigned_book_edit()`, và bổ sung bảng `DisbursementPayees` kèm catch-up `REVOKE anon` trên 17 bảng và `GRANT` tường minh cho toàn bộ bảng lõi.
+
 `02_enable_rls.sql` có sẵn khối **HOÀN TÁC KHẨN CẤP** (comment `DISABLE ROW LEVEL SECURITY` cho 6 bảng) phòng khi bật RLS mà app sập. Điều kiện tiên quyết đã ghi trong đầu file 02: **chỉ chạy sau khi frontend đã có luồng đăng nhập hoạt động** — chạy khi chưa có Auth thì `auth.uid()` = NULL nên mọi policy đều chặn, app ngừng hoạt động hoàn toàn.
 
 ## 7. Sinh ID do cơ sở dữ liệu, không phải client
@@ -206,7 +228,7 @@ Migration 90 thêm `RatePrograms."VerifiedAt"`, `"VerifiedBy"` và hai trigger k
 
 `src/lib/supabase.ts` chỉ tạo client bằng `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`. **Khoá `service_role` (bỏ qua RLS) tuyệt đối không được đưa vào code phía trình duyệt.**
 
-Tạo tài khoản người dùng cần `service_role`. Nếu làm màn hình quản trị người dùng trong app, phải qua **Supabase Edge Function** (chạy phía máy chủ, giữ khoá bí mật), không gọi từ trình duyệt. Hiện tại việc tạo user làm thủ công trong Dashboard rồi gán vai trò bằng `03_user_management.sql`.
+Tạo, sửa, khóa và xóa tài khoản người dùng cần `service_role`, nên mọi thao tác quản trị tài khoản trong ứng dụng đi qua **Supabase Edge Function `admin-users`** (`supabase/functions/admin-users/{index,rules}.ts`, bật `verify_jwt`, xác minh người gọi không bị ban và có vai trò `master_admin`). `03_user_management.sql` chỉ dùng làm bộ lệnh tra cứu khi quản trị trực tiếp trên Supabase SQL Editor.
 
 ## 9. SECURITY INVOKER vs SECURITY DEFINER
 
@@ -289,6 +311,12 @@ Ví dụ về ràng buộc là "lớp bảo vệ thật" chứ không phải ch�
 | `supabase/functions/drive-token/{index,rules}.ts` | Cấp token Drive theo vai trò/module; OAuth My Drive hoặc service account |
 | `supabase/migrations/81_ngay_tat_toan_va_thoi_diem_ghi.sql` | `SettledAt`/`ClosedAt`/`PaidRecordedAt` + trigger đóng dấu |
 | `supabase/migrations/80`, `82`, `85`, `87`, `88`, `89` | Bảng mới kèm GRANT tường minh (xem §6c) |
-| `supabase/migrations/86_system_secrets.sql` | Bảng `SystemSecrets` khóa kín khỏi `anon`/`authenticated`; dùng chung với Edge Function `gemini-proxy` |
+| `supabase/migrations/86_system_secrets.sql` | Bảng `SystemSecrets` khóa kín khỏi `anon`/`authenticated` (chỉ `service_role`) |
+| `supabase/functions/admin-users/{index,rules}.ts` | Quản lý tài khoản (list/create/update/delete) phía máy chủ cho `master_admin` |
+| `supabase/functions/gemini-proxy/{index,rules}.ts` | Xác thực JWT, `banned_until`, `UserRoles` và chuyển tiếp Trợ lý AI tới cầu nối Antigravity |
+| `supabase/migrations/20261207090000_department_dashboard_and_loan_tracking.sql` | Thu hẹp `is_admin()` còn `master_admin`, thêm `can_read_department_reports()`, `is_srbo()`, policy chỉ đọc SRBO và trigger `prevent_srbo_customer_assignment` |
+| `supabase/migrations/20261208101824_deposit_only_crm_module.sql` | Thêm module thứ 8 `deposit` và cô lập tài khoản chỉ quản lý tiền gửi (`app_deposits.only_deposits()`) |
+| `supabase/migrations/20261223194500_p0_security_and_srbo_rls_fixes.sql` | Vá bảo mật P0 và khôi phục quyền đọc/đối soát cho SRBO (§6d) |
+| `supabase/migrations/20261224093000_p1_security_and_data_integrity.sql` | Vá bảo mật P1, RPC `apply_early_settlement`, rate-limit theo IP và catch-up GRANT/REVOKE (§6d) |
 | `supabase/migrations/49` & `56` | `clone_rate_program` (SECURITY INVOKER) |
 | `src/lib/utils.ts` → `toIsoDate` | Chuẩn hoá ngày, không đổi múi giờ |

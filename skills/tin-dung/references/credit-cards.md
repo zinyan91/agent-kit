@@ -12,9 +12,12 @@ Tệp nguồn (đọc trực tiếp khi cần chi tiết):
 | `src/lib/cardPolicyRules.ts` | Luật hạn mức theo từng mã chính sách (4 hình dạng), `checkCardLimitAgainstPolicy` |
 | `src/lib/cardFeeProfiles.ts` | Danh mục hồ sơ phí + lãi (bậc phí tĩnh trong mã nguồn) |
 | `src/lib/cardFeeStore.ts` | Lưu/đọc/sửa hồ sơ phí qua `localStorage` |
+| `src/lib/cardReport.ts`, `src/lib/api/cardDirectoryApi.ts` | Đọc và đồng bộ danh mục thẻ nhập từ file báo cáo (`CardDirectory`) |
+| `src/lib/serviceFees/*`, `src/components/views/ServiceFeeLookupView.tsx` | Biểu phí dịch vụ KHCN theo QĐ `2932/2026/QĐ-BĐH` (9 phụ lục, PL07 thẻ, PL09 charge code, máy tính SMS) |
 | `src/lib/creditLimit.ts` | `checkCardLimit`, `checkCollateralCapacity` — ràng buộc LTV theo cụm (ngoài phạm vi 4 tệp trên nhưng liên quan trực tiếp) |
 | `src/types/index.ts` | `CardContract`, `CardSupplementaryHolder` |
 | `supabase/migrations/27_the_tin_dung_ngoai_le_ltv.sql` | Cột ngoại lệ LTV |
+| Migration `20261207180000` (`CardDirectory`), `20261223052342_docs_card_dossiers.sql` | Bảng danh mục thẻ nhập từ file và bảng đồng bộ bộ hồ sơ thẻ tín dụng trên Docs |
 
 ## Mục lục
 
@@ -336,6 +339,12 @@ CSDL):
 Mọi truy cập `localStorage` bọc `try/catch` (khoá `customer_manager_card_fee_profiles_v1` và
 `..._common_note_v1`) — an toàn khi chạy nơi không có `localStorage` (SSR/test), tự rơi về hằng gốc.
 
+### 9b. Danh mục thẻ từ file (`CardDirectory`), hồ sơ thẻ trên Docs (`docs_card_dossiers`) và Biểu phí QĐ 2932/2026
+
+- **Danh mục thẻ nhập từ file (`CardDirectory`, migration `20261207180000`):** lưu danh sách thẻ đọc từ báo cáo tại `src/lib/cardReport.ts` và `src/lib/api/cardDirectoryApi.ts` (`CardId`, `Cif`, `CustomerName`, `ContractNumber`, `ProductPlan`, `PlasticCode`, `Status`, `CreditLimit`, `PolicyCode`, `IsClosed`). `fetchCardDirectoryAPI` đọc theo trang các thẻ chưa đóng (`IsClosed = false`); `importCardDirectoryAPI` kiểm tra hợp lệ bằng `validateCardDirectoryImport` rồi gọi RPC `import_card_directory(card_rows, closed_ids)`; `saveImportedCardNumberAPI` cập nhật `ContractNumber` theo `CardId`. `cardReportProductName` tra tên sản phẩm từ `CARD_FEE_PROFILES`, còn `isDebitReportCard` nhận diện thẻ ghi nợ qua mã `PLASTIC CODE` (`NP_VCCS`, `MCD_STAND`).
+- **Hồ sơ thẻ tín dụng đồng bộ trên Docs (`docs_card_dossiers`, migration `20261223052342_docs_card_dossiers.sql`):** lưu trọn bộ 4 phần (`part` từ `0` đến `3`, `template = 'cc_danh_muc'`, kèm `common.partyA`, `common.creditCard`, `specific`) theo `owner_id`. Trigger `bump_docs_card_dossier` bắt buộc `revision = old.revision + 1` (khóa lạc quan) và đóng dấu `updated_at`. RLS chỉ cho chủ sở hữu có module `credit` và quyền tính năng `templates` đọc/ghi/xóa.
+- **Biểu phí dịch vụ KHCN theo QĐ `2932/2026/QĐ-BĐH` (`/reference/service-fees`):** dữ liệu ở `src/lib/serviceFees/{types,schedule2932Part1,schedule2932Part2,chargeCodes2932,search}.ts` và giao diện tại `src/components/views/ServiceFeeLookupView.tsx` (10 tab: Điểm mới & Nguyên tắc + 9 phụ lục `PL01`–`PL09`, trong đó `PL07` là biểu phí thẻ và `PL09` là danh mục mã phí Charge Code / Pseudonym). Tích hợp công cụ tính phí SMS Banking (`calculateSmsBankingFee`: đến 20 SMS là `15.000đ`, từ SMS thứ 21 cộng `800đ/tin`, trần `200.000đ/tháng`).
+
 ---
 
 ## 10. Ngoại lệ LTV — migration 27 và dấu vết
@@ -374,6 +383,9 @@ Dấu vết ngoại lệ nằm ở **cột riêng**, **không** nhét vào `Note
 | `checkCardLimit`, `checkCollateralCapacity` | `creditLimit.ts` | Ràng buộc LTV theo cụm (có nhận `CardContract[]`) |
 | `loadCardFeeProfiles`, `saveCardFeeProfiles`, `add/update/delete/resetCardFeeProfile(s)`, `loadCommonFeeNote`, `saveCommonFeeNote` | `cardFeeStore.ts` | Quản lý biểu phí (localStorage) |
 | `searchCardFeeProfiles` | `cardFeeProfiles.ts` | Tìm/lọc hồ sơ phí |
+| `readCardReportRow`, `validateCardDirectoryImport`, `isDebitReportCard` | `cardReport.ts` | Đọc báo cáo thẻ, phân biệt thẻ ghi nợ (`NP_VCCS`, `MCD_STAND`) |
+| `fetchCardDirectoryAPI`, `importCardDirectoryAPI`, `saveImportedCardNumberAPI` | `api/cardDirectoryApi.ts` | Đọc, nạp RPC `import_card_directory` và cập nhật số HĐ trên `CardDirectory` |
+| `calculateSmsBankingFee`, `filterFeeSections`, `filterChargeCodes` | `serviceFees/search.ts` | Tính phí SMS Banking và lọc biểu phí QĐ 2932/2026 |
 
 Test liên quan: `src/lib/__tests__/cardContract.test.ts`, `cardPolicyRules.test.ts`,
 `cardLimit.test.ts`.

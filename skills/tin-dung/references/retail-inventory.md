@@ -75,9 +75,9 @@ Dựng **BẢNG KÊ MUA BÁN HÀNG HÓA DỊCH VỤ** (chứng từ mua vào c�
 
 `getComputedBankAccText(info)` dựng chuỗi thông tin thanh toán, ưu tiên giảm dần:
 1. `customStkText` nếu có (ghi đè thủ công).
-2. Nếu `paymentMethod === 'cash'`: trả `sellerIdCard` hoặc `"Tiền mặt"`.
-3. Nếu có `bankAccNo`/`bankName`/chủ TK: ghép `"STK: <acc> - Ngân hàng <bank> CN <branch> - (Chủ TK: <owner>)"` (chủ TK mặc định = `sellerName` khi `bankOwner` undefined).
-4. Cuối cùng: `sellerBankAcc` hoặc `sellerIdCard` hoặc `"STK: ....."`.
+2. Nếu `paymentMethod === 'cash'`: trả `"CCCD: <sellerIdCard>"` nếu có số CCCD, ngược lại `"Tiền mặt"`.
+3. Nếu có `bankAccNo` hoặc `bankName`: ghép `"STK: <acc> - Ngân hàng <bank> CN <branch>"` (đã bỏ phần `- (Chủ TK: <owner>)`).
+4. Cuối cùng: `sellerBankAcc` hoặc `"STK: ....."`.
 
 ### Dòng hàng & tính tiền
 
@@ -158,16 +158,16 @@ Bộ **danh mục hàng hóa mẫu theo ngành** để chèn nhanh dòng hàng k
 
 ### `inventoryDb.ts` — bảng `InventoryItems`
 
-- `fetchInventoryItemsDb(categoryName?)`: query Supabase (lọc `CategoryName` nếu truyền), có **timeout 2,5 giây** (Promise.race); ánh xạ cột PascalCase → `InventoryItem`; cache localStorage khóa `customer_manager_inventory_db` (chỉ khi không lọc theo category). Lỗi/timeout → đọc cache localStorage → `[]`.
-- `saveInventoryItemDb(item, categoryName = 'HTK Lúa Gạo')`: cập nhật cache localStorage rồi upsert Supabase. `saveAllInventoryItemsDb(items, categoryName)` upsert cả mảng. `deleteInventoryItemDb(itemId)` xóa cả hai nơi.
-- **`categoryName` mặc định `'HTK Lúa Gạo'`** — kho mặc định là hàng tồn kho lúa gạo (bối cảnh hồ sơ vay nông nghiệp).
+- `fetchInventoryItemsDb(categoryName?)`: đọc theo trang qua `allPages()` (lọc `CategoryName` nếu truyền), **không còn timeout 2,5 giây**; ánh xạ cột PascalCase sang `InventoryItem`; lưu cache localStorage theo khóa có phạm vi tài khoản (`scopedCacheKey('customer_manager_inventory_db')`, chỉ khi không lọc theo `categoryName`). Khi có `categoryName` mà đọc lỗi thì ném lỗi lên (không rơi về cache chung); khi không lọc mà lỗi thì đọc cache localStorage rồi rơi về `[]`.
+- `saveInventoryItemDb(item, categoryName = 'HTK Lúa Gạo')` và `deleteInventoryItemDb(itemId)`: cập nhật cache theo tài khoản, đồng bộ Supabase và trả `InventorySyncResult { syncedToServer, error? }` để lớp gọi báo lỗi đồng bộ. `saveAllInventoryItemsDb(items, categoryName)` upsert cả mảng và ném lỗi khi thất bại.
+- **`categoryName` mặc định `'HTK Lúa Gạo'`** (kho mặc định là hàng tồn kho lúa gạo).
 
 ### `statementDb.ts` — bảng `PurchaseStatements` & `RetailInvoices`
 
 - `SavedPurchaseStatement`: `id`, `sellerInfo`, `items`, `statementDate`, `createdAt?`.
 - `SavedRetailInvoice`: `id`, `invoiceNo`, `invoiceDate`, `headerInfo`, `items`, `discount?`, `note?`, `paymentMethod?`, `createdAt?` — lớp lưu trữ **có thêm** `discount`/`note`/`paymentMethod` mà `RetailInvoice*` trong `statement.ts` không mang.
-- Fetch sắp theo `CreatedAt` giảm dần; cache khóa `customer_manager_statements_db` / `customer_manager_retail_invoices_db`; lỗi → cache → `[]`. Save cập nhật cache rồi upsert; delete xóa cả hai nơi.
-- **Lưu ý cứng trong code:** `fetchRetailInvoicesDb` ghi cứng `headerInfo.shopName = 'SALON & SPA MINH THƯ'` khi dựng bản ghi từ cloud (cột này không lưu ở DB), và `paymentMethod` mặc định `'cash'`. Bảng kê mặc định `paymentMethod` `'transfer'`.
+- Fetch sắp theo `CreatedAt` giảm dần; cache localStorage theo phạm vi tài khoản (`scopedCacheKey`).
+- Migration `20261224093000_p1_security_and_data_integrity.sql` đã bổ sung 6 cột còn thiếu cho `PurchaseStatements` (`BuyerAddress`, `BankAccNo`, `BankName`, `BankBranch`, `BankOwner`, `CustomStkText`) và cột `ShopName` cho `RetailInvoices`. Bảng kê mặc định `paymentMethod` `'transfer'`, hóa đơn mặc định `'cash'`.
 
 ---
 

@@ -19,15 +19,18 @@ Màn `ReportCenterView` (`src/components/views/ReportCenterView.tsx`) gom các t
 
 ## 1. Các tab và nguồn dữ liệu
 
-| Tab (id) | Nguồn | Logic thuần |
-| :--- | :--- | :--- |
-| Theo dõi đến hạn (`alerts`) | Dữ liệu khách hàng/khoản vay trong hệ thống | `src/lib/reports/alertData.ts`, `alertExport.ts` |
-| Danh mục đang vay (`portfolio`) | Dữ liệu hệ thống | `src/lib/reports/loanPortfolioTables.ts`, `loanPortfolioWorkbook.ts` |
-| Danh mục & tổng hợp (`summary`) | Dữ liệu hệ thống, chọn nhiều báo cáo xuất một workbook | `src/lib/reports/registry.ts` (`REPORTS`, `buildReportWorkbook`) |
-| Báo cáo nợ (`debt`) | File Excel nợ nhóm người dùng nạp, mỗi kỳ một bản | `src/lib/debtReport/*` |
-| Thu nợ giải ngân (`disbursement`) | File Excel thu nợ giải ngân nạp theo kỳ | `src/lib/disbursementReport/*` |
-| Kết quả kinh doanh (`kqkd`) | Bảng nhập tay, lưu một bản chung | `src/lib/businessResult/*` |
-| Theo dõi khoản vay và lãi suất (`loan-tracking`) | File Excel nạp qua Felix theo ngày nạp giờ Việt Nam. Chỉ Admin và SRBO xem và nạp | `src/lib/loanTracking/parseWorkbook.ts` |
+`reportTabs` (`src/lib/reportTabs.ts`) và `ReportCenterView.tsx` gom đủ **8 tab** (tab `summary` cũ chuyển hướng về `debt`; việc chọn nhiều báo cáo để xuất một workbook nằm ở hộp thoại `ReportExportDialog` trên thanh tiêu đề):
+
+| Tab (id) | Nhãn | Nguồn | Logic thuần / Workspace |
+| :--- | :--- | :--- | :--- |
+| `kqkd` | Báo cáo nhanh kinh doanh | Bảng nhập tay và tệp chốt ngày, lưu một bản chung | `src/lib/businessResult/*` |
+| `huy-dong` | Báo cáo huy động | Dữ liệu báo cáo huy động theo ngày chốt | `DepositReportWorkspace` |
+| `thu-chi` | Thu nhập và chi phí | Số liệu thu nhập, chi phí, DPRR theo tháng và lũy kế năm | `IncomeWorkspace`, `src/lib/businessResult/incomeExpense.ts` |
+| `debt` | Báo cáo nợ | File Excel nợ nhóm người dùng nạp, mỗi kỳ một bản | `src/lib/debtReport/*` |
+| `portfolio` | Danh mục đang vay | Dữ liệu hệ thống đối chiếu kỳ báo cáo mới nhất | `src/lib/reports/loanPortfolioTables.ts`, `loanPortfolioWorkbook.ts` |
+| `disbursement` | Thu nợ giải ngân | File Excel/CSV thu nợ giải ngân nạp theo kỳ | `src/lib/disbursementReport/*` |
+| `loan-tracking` | Theo dõi khoản vay và lãi suất | File Excel nạp qua Felix theo ngày nạp giờ Việt Nam (chỉ Admin và SRBO) | `src/lib/loanTracking/parseWorkbook.ts` |
+| `alerts` | Theo dõi đến hạn | Dữ liệu khách hàng/khoản vay trong hệ thống | `src/lib/reports/alertData.ts`, `alertExport.ts` |
 
 Tab KQKD được giữ sau lần mở đầu tiên để bảo toàn phần đang sửa khi chuyển tab.
 
@@ -44,9 +47,9 @@ Admin và SRBO mở Tổng quan phòng tại `/dashboard`. Phần KQKD trên T�
 | Migration | Bảng | Xem | Ghi |
 | :--- | :--- | :--- | :--- |
 | 82 `bao_cao_kqkd` | `"BusinessResultSheets"` (một dòng `Id='kqkd'`, khối JSON, `Version` khóa lạc quan), `"BusinessResultEditors"` | `has_module('tools')` | `can_edit_business_result()`: Admin, SRBO hoặc có tên trong `BusinessResultEditors`. Admin cấp và gỡ quyền sửa |
-| 87 `bao_cao_no_nhom` | `"DebtGroupReports"` (PK `Period`, `Rows` jsonb, dấu người nạp) | `can_use_report_center()` | Nạp: ai xem được; xóa: người nạp hoặc admin |
+| 87 `bao_cao_no_nhom` | `"DebtGroupReports"` (PK `Period`, `Rows` jsonb, dấu người nạp) | `can_use_report_center()` | Nạp: ai xem được; sửa/xóa: người nạp (`UploadedBy`) hoặc Admin/SRBO (`can_read_department_reports()`, chốt ở `20261223194500`, `UploadedBy` không đổi khi UPDATE) |
 | 88 `bao_cao_thu_no_giai_ngan` | `"DisbursementReports"` (cùng khuôn với 87) | `can_use_report_center()` | Như 87 |
-| 89 `can_bo_quan_ly` | `"LoanOfficers"` (`Code` PK, `Name`) | `can_use_report_center()` | Chỉ `is_admin()` |
+| 89 `can_bo_quan_ly` & `20261216081611` | `"LoanOfficers"` (`Code` PK, `Name`, `Position`, `UserId`) | `can_use_report_center()` | Admin (`is_admin()`) và SRBO (`app_team.srbo_reports()` qua policy `srbo_officers_insert`/`update`/`delete` từ migration `20261216081611_report_staff_directory.sql`) |
 
 - `can_use_report_center()` = đã đăng nhập và có module `credit` hoặc `tools`. Định nghĩa ở 87, 89 tạo lại (`CREATE OR REPLACE`) để chạy độc lập.
 - Migration `20261207090000_department_dashboard_and_loan_tracking` dùng `is_admin()` cho Admin và `can_read_department_reports()` cho Admin/SRBO. Chính sách của `LoanTrackingReports` và RPC tổng quan kiểm quyền tại CSDL.
@@ -175,9 +178,9 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 
 Bảng chi tiết và Excel chỉ hiện ngày chốt mới nhất mỗi tháng. Hai cột +/- tuần và +/- tháng mặc định lấy ngày chốt mới nhất trừ ngày chốt cuối của tuần làm việc trước hoặc tháng trước. Mốc do người dùng chọn và lưu được ưu tiên. Nếu thiếu mốc hoặc thiếu số liệu, ô hiện dấu gạch ngang. Felix lưu từng ngày và chỉ thay các chỉ tiêu được nhập lại cùng ngày. Biểu đồ tuần chỉ so các mốc có số liệu từ thứ Hai đến hết thứ Sáu của tuần hiện tại, đến ngày hôm nay. Biểu đồ tháng hiển thị tối đa ba tháng tính đến tháng có ngày chốt mới nhất, từ cũ đến mới. Mỗi tháng so với tháng liền trước, bỏ qua nếu thiếu số liệu ở một trong hai mốc. Felix đọc cùng các chênh lệch qua businessResult/comparison.ts.
 
-Felix nhận một hoặc nhiều CSV/Excel KQKD qua `businessResult/chatImport.ts`. Nhóm tệp theo ngày chốt và báo trùng loại trong cùng kỳ. Chỉ lưu các chỉ tiêu có trong bản xem trước khi người dùng chọn lưu. Felix cũng nhận LN003 và báo cáo Theo dõi khoản vay.
+Felix nhận một hoặc nhiều tệp báo cáo qua `splitChatReportFiles.ts` (`AiChatDialog.tsx`), tự phân loại nhóm KQKD/Huy động (`businessResult/chatImport.ts`), Thu nợ giải ngân (LN003), Theo dõi khoản vay và đối soát KPI (`DSNS`). Khi gửi một tệp vừa có chỉ tiêu KQKD vừa khớp dữ liệu khoản vay hoặc thu nợ giải ngân, luồng lưu nhanh gọi `publishCombinedReports.ts` để tổng hợp và phản hồi trực tiếp trong chat; với tệp Huy động/KQKD trả lời tóm tắt qua `businessResult/depositReply.ts`.
 
-`src/lib/ai/tools/docBaoCaoHeThong.ts` nhận `phanMuc`: `tat-ca`, `kqkd`, `den-han`, `danh-muc`, `bao-cao-no`, `thu-no-giai-ngan`. Riêng thu nợ giải ngân có `docThuNoGiaiNgan.ts`: gọi `fillMissingOfficers` và tra tên cán bộ. Đọc danh mục cán bộ lỗi thì dùng `{}` (hiện mã), không làm hỏng cả câu trả lời.
+`src/lib/ai/tools/docBaoCaoHeThong.ts` nhận 7 giá trị `phanMuc`: `tat-ca`, `thu-chi`, `kqkd`, `den-han`, `danh-muc`, `bao-cao-no`, `thu-no-giai-ngan` (chỉ mở cho tài khoản có quyền `department.dashboard` và `reports`). Riêng thu nợ giải ngân có `docThuNoGiaiNgan.ts`: gọi `fillMissingOfficers` và tra tên cán bộ; đọc danh mục cán bộ lỗi thì dùng `{}` (hiện mã), không làm hỏng cả câu trả lời. Để so sánh tăng giảm và xu hướng nhiều kỳ trên mọi màn hình, Felix dùng công cụ `phanTichBaoCao` (`src/lib/ai/tools/phanTichBaoCao.ts`).
 
 Tài liệu tri thức cho AI (`trung-tam-bao-cao.md`) giới hạn 3584 byte, tính cả khi lưu với CRLF.
 

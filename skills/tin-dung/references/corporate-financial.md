@@ -29,10 +29,14 @@ Phân hệ thẩm định **báo cáo tài chính doanh nghiệp** phục vụ c
 | `src/lib/corporateFinancialFormulas.ts` | **Toàn bộ công thức**: `computeB01a`, `computeB02`, `computeB01b`, `checkB01aBalance`, `computeFinancialRatios` |
 | `src/lib/corporateFinancialImport.ts` | Đọc file Excel nhiều sheet → `CorporateFinancialProfile` (`parseCorporateFinancialExcel`) |
 | `src/lib/corporateFinancialExport.ts` | Xuất `.xlsx` ba sheet (`exportCorporateFinancialToExcel`) và in / PDF theo mẫu Bộ Tài chính (`printStatementHtml`) |
-| `src/components/views/CorporateFinancialView.tsx` | Màn hình cha: giữ `profile` trong state, chạy compute, truyền xuống các tab |
+| `src/components/views/CorporateFinancialView.tsx` | Màn hình cha: giữ `profile` trong state (có lưu `localStorage`), chạy compute khi sửa và qua `useMemo`, truyền xuống các tab |
 | `src/components/corporateFinancial/*.tsx` | Ba tab nhập liệu + thẻ tỉ số |
+| `src/lib/xmlReport.ts`, `src/lib/taxXml/*`, `src/components/XmlViewer.tsx` | Bộ đọc tệp XML thuế (01/GTGT, 01/GTGT-KHBS, 03/TNDN, B01b-DNN), hiển thị xem trước, in PDF và xuất Excel |
 
-**Luồng tính là một chiều và không lưu ngầm.** Màn hình cha (`CorporateFinancialView.tsx`) giữ `profile` (dữ liệu người dùng nhập, chỉ có các dòng nhập tay mang giá trị thật). Mỗi lần render nó chạy lại qua `useMemo`:
+**Luồng tính và lưu state trong `CorporateFinancialView.tsx`:**
+- State `profile` được nạp từ `localStorage` theo khóa có phạm vi tài khoản (`scopedCacheKey(CORPORATE_FINANCIAL_STORAGE_KEY)`), mặc định rơi về `createSampleCorporateProfile()`, và đồng bộ sang ngữ cảnh AI qua `setActiveLiveFinancialProfile(profile)`.
+- Khi người dùng sửa số trên từng tab, `handleUpdateB01a`, `handleUpdateB02` và `handleUpdateB01b` gọi ngay `computeB01a`/`computeB02`/`computeB01b` và **lưu kết quả đã tính tổng vào `profile`** (nhờ vậy bản lưu `localStorage` và ngữ cảnh AI luôn có sẵn các dòng tổng).
+- Đồng thời màn hình vẫn chạy `useMemo` cho `computedB01a`, `computedB02`, `computedB01b` và `financialRatios` khi render, bảo đảm dữ liệu cũ hoặc dữ liệu vừa nạp từ tệp luôn khớp công thức:
 
 ```
 computedB01a = computeB01a(profile.b01a)
@@ -41,9 +45,7 @@ computedB01b = computeB01b(profile.b01b)
 financialRatios = computeFinancialRatios(computedB01a, computedB02)
 ```
 
-Vì sao tính lại mỗi lần thay vì lưu số đã tính: các dòng công thức (tổng, cộng nhóm) **không bao giờ là ô nhập**. Người dùng chỉ gõ dòng chi tiết; dòng tổng luôn được `computeB01a/B02/B01b` điền lại từ dòng chi tiết. Lưu số tổng vào state sẽ tạo nguồn thứ hai trôi khỏi dòng chi tiết — đúng loại lỗi §10b của `CONVENTIONS.md` cảnh báo với bảng tính hạn mức.
-
-Các hàm compute đều `JSON.parse(JSON.stringify(...))` để clone rồi mới ghi — **không đột biến (mutate) đối tượng đầu vào**. Giữ nguyên tắc này khi sửa: người gọi truyền `profile.b01a` vào và không mong nó bị thay đổi.
+Các dòng công thức (`isFormula`) vẫn luôn là ô chỉ đọc; người dùng chỉ nhập dòng chi tiết và mọi tổng đều do `computeB01a`/`computeB02`/`computeB01b` điền lại từ dòng chi tiết. Các hàm compute đều `JSON.parse(JSON.stringify(...))` để clone rồi mới ghi, không đột biến đối tượng đầu vào.
 
 ---
 
@@ -248,13 +250,27 @@ Dựng HTML khổ **A4 dọc**, font Times New Roman, in qua `printHtmlDoc` (ifr
 
 ---
 
+## Bộ đọc tờ khai & BCTC XML thuế (`xmlReport.ts`, `src/lib/taxXml/*`, `XmlViewer.tsx`)
+
+Màn Đọc XML tại `/hub/xml-viewer` (chuyển hướng từ `/tools/xml-viewer`) phục vụ đọc trực tiếp tệp XML hồ sơ khai thuế điện tử (`HSoThueDTu/HSoKhaiThue/`) của doanh nghiệp.
+
+- **Phân tích XML an toàn (`src/lib/xmlReport.ts`):** `parseXmlReport(xml)` dùng `SaxesParser({ xmlns: true })`, chặn XML chứa `DOCTYPE`, giới hạn độ sâu lồng nhau tối đa 80 cấp và tối đa 20.000 trường, bỏ qua phần chữ ký điện tử `CKyDTu`.
+- **Nhận diện mẫu thuế (`src/lib/taxXml/registry.ts`, `forms.ts`, `declarations.ts`):** `resolveTemplate` và `matchTaxForm` đối chiếu mã tờ khai (`maTKhai`), loại tờ khai (`loaiTKhai`), phiên bản XML (`pbanTKhaiXML`) và danh sách phụ lục (`PLuc`) cho 5 mẫu trong `taxTemplates`:
+  - `gtgt274`, `gtgt283`: Tờ khai `01/GTGT` (mã `842`, loại `C`, XML `2.7.4` và `2.8.3`).
+  - `khbs283`: Tờ khai bổ sung `01/GTGT` (mã `842`, loại `B`, XML `2.8.3`, phụ lục `PL01_KHBS`, `PL01_1_KHBS`).
+  - `tndn294`: Quyết toán `03/TNDN` (mã `892`, loại `C`, XML `2.9.4`, phụ lục `PLuc_03_1A_TNDN`).
+  - `b01b232`: Báo cáo tài chính `B01b-DNN` (mã `684`, loại `C`, XML `2.3.2`, phụ lục `PL_CDTK`, `PL_KQHDSXKD`, `PL_LCTTTT`).
+- **Hiển thị và xuất (`src/components/XmlViewer.tsx`, `src/hooks/useXmlViewer.ts`):** mẫu khớp được dựng HTML hiển thị trong `iframe sandbox=""`, kèm nút **In / Lưu PDF** và **Xuất Excel**; tệp XML chưa có mẫu hỗ trợ vẫn hiển thị đầy đủ bảng Trường XML và Giá trị để tra cứu.
+
+---
+
 ## Những chỗ dễ sai (lỗi đã hoặc có thể xảy ra)
 
 1. **Nhập dự phòng/hao mòn/cổ phiếu quỹ thành số dương.** Cờ `isNegative` không tự đổi dấu; compute cộng thuần. Phải lưu âm. Sai dấu → tổng tài sản/nguồn vốn phồng lên gấp đôi khoản đó.
 2. **Sửa compute để đảo dấu theo `isNegative`.** Sẽ trừ hai lần vì dữ liệu mẫu và trình nhập Excel đã lưu sẵn dấu âm. Muốn đổi quy ước phải sửa đồng bộ cả ba nơi.
 3. **Tưởng `inventoryTurnover` dùng tồn kho bình quân** như comment ghi. Code dùng tồn kho cuối kỳ. Code đúng.
 4. **"Sửa" bind ROS sang operatingMargin** trên `FinancialRatiosCard`. Nhãn ROS ở đây cố ý trỏ `netProfitMargin`.
-5. **Lưu số dòng tổng vào state.** Dòng `isFormula` phải luôn được tính lại từ dòng chi tiết, không lưu — tránh nguồn dữ liệu thứ hai trôi dạt.
+5. **Cho phép sửa tay dòng tổng `isFormula`.** Dù `CorporateFinancialView.tsx` lưu kết quả đã `compute*` vào state `profile` khi cập nhật để đồng bộ `localStorage` và AI, mọi dòng `isFormula` phải luôn chỉ đọc và luôn tính lại từ dòng chi tiết qua `computeB01a`/`computeB02`/`computeB01b`.
 6. **Thêm tỉ số mà quên bảo vệ mẫu số 0.** Toàn bộ tỉ số hiện tại trả `0` khi mẫu số ≤ 0; giữ đúng để không sinh `NaN`/`Infinity`.
 7. **Đổi text mẫu ("Thông tư số 133/2016/TT-BTC ngày 26/8/2016", ba chức danh ký, ghi chú `(*)`)** trong file xuất. Đây là mẫu pháp lý; giữ nguyên văn.
 8. **Quên B01b không có kiểm tra cân đối.** Chỉ `checkB01aBalance` tồn tại; B01b (`200` vs `500`) chưa có hàm kiểm.

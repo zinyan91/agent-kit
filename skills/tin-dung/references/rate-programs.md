@@ -318,6 +318,11 @@ Chi tiết logic:
 - Nếu `feeRatio` là `NULL` → mọi kết quả tỷ lệ/phí trả `null` (chưa có số), nhưng
   vẫn tính `casaRequiredAmount`/`casaAddonApplied` để hiển thị.
 
+**Điều kiện tham gia chương trình ngắn hạn `3743/2026/TB-TGĐ` (`src/lib/rateParticipation.ts`, migration `91_lscv_3743.sql`):**
+- Thông báo `3743/2026/TB-TGĐ` (hiệu lực từ `16/12/2026`, đóng `3177` và `3317` tại `15/12/2026`) nạp hai chương trình cho vay ngắn hạn và trung dài hạn KHCN.
+- Riêng bản ngắn hạn (`hasCasaAlternative` khớp `Kind === 'cho_vay_ngan_han'` và `DocumentNumber === '3743/2026/TB-TGĐ (ngắn hạn)'`) cho khách hàng chọn một trong hai điều kiện: đạt doanh số phí tối thiểu theo gói (`LC1`–`LC4`) hoặc phong tỏa CASA bằng `CASA_HOLD_RATIO = 0.005` (0,5% số tiền giải ngân), tối thiểu `CASA_HOLD_MINIMUM = 2.000.000` đồng từ ngày giải ngân đến hết ngày đáo hạn GNN (`casaHoldAmount`, `participationConditions`, `participationQuote`).
+- Khi xuất bảng lãi suất cho chương trình này, `findRateSheetBlockers` kiểm thêm điều kiện thu phí và phong tỏa CASA phải đầy đủ (`fee.Content`, `casa.Content`, `MinFeeRatio`).
+
 ---
 
 ## 9. Phí trả nợ trước hạn
@@ -453,9 +458,7 @@ Hàm dựng bảng:
 Mức phân quyền cao hơn (Trưởng bộ phận huy động, 9,00–9,40%) nằm ở
 `DepositRateAuthorities`, chỉ áp cho **lãi cuối kỳ** và chung cho cả ba kỳ hạn.
 
-**Kênh `ftp` là số liệu nội bộ:** `KENH_GUI_KHACH = ['quay','online']` — tờ chào
-khách **không bao giờ** in FTP (§16). Có test khẳng định chuỗi FTP không xuất hiện
-trong tờ in.
+**Kênh `ftp` là số liệu nội bộ:** mặc định tờ chào gửi khách chỉ in kênh khách hàng (`quay`, `online`), không in `ftp`. Khi cần bảng nội bộ hoặc người dùng chọn kèm VOF/FTP mua chương trình, `RateSheetInput.includeFtp: true` (hoặc `channel === 'ftp'`) trong `rateSheet.ts` bổ sung bảng `FTP mua (VOF) chương trình` (§16).
 
 ---
 
@@ -518,7 +521,7 @@ proposed) − cof`; `cof = NULL` → cả hai `null`.
 
 Giá mua vốn từ Hội Sở — FTP bán (COF). Tab riêng vì đây là **số liệu điều hành nội
 bộ**, **không bao giờ** đưa vào tài liệu gửi khách. Dữ liệu ở `CofPrograms` /
-`CofStandardRates` / `CofRateItems` (migration 13).
+`CofStandardRates` / `CofRateItems` (migration 13; cập nhật Thông báo `2523/2026/TB-BĐH` ngày `18/08/2026`, hiệu lực `21/08/2026`, thay thế `2294/2026/TB-BĐH` ở `supabase/migrations/53_cof_2523_2026_tb_bdh.sql`).
 
 Đã nạp **phần cho vay VND** của Phụ lục B. Chưa nạp phần USD và toàn bộ Phụ lục A
 (FTP mua VOF).
@@ -572,7 +575,7 @@ cam kết sai.
   NGHIỆP", ngược lại `KHCN`). Tờ huy động **không** gắn nhóm (dùng chung).
 - **Hai hướng giấy:** cho vay **dọc**, huy động **ngang** (ma trận kỳ hạn × cách
   trả nhiều cột). `buildRateSheetParts` đặt `landscape = (Kind === 'huy_dong')`.
-- **Chỉ in kênh khách hàng:** `KENH_GUI_KHACH = ['quay','online']` — **không in FTP**.
+- **Kênh khách hàng và tùy chọn `includeFtp`:** mặc định chỉ in kênh khách hàng (`quay`, `online`). Khi truyền `includeFtp: true` (hoặc `channel: 'ftp'`) cho bản nội bộ, `rateSheet.ts` in thêm bảng `FTP mua (VOF) chương trình` (`ftpGroup`, `buildDepositMatrixByTenor`) và kiểm tra đủ `RateAnnual` của kênh `ftp` trong `findRateSheetBlockers`. Tờ gửi khách mặc định vẫn không chứa FTP.
 - **`0%` phải in "0%", không in "—".** `formatRateForCustomer` phân biệt `0` với
   `null` (không dùng `||`). `formatMoneyForCustomer` quy đổi tỷ / nghìn tỷ.
 - **Escape mọi chuỗi từ CSDL** qua hàm `esc` trước khi ghép HTML (ghép thủ công,
@@ -638,10 +641,11 @@ của SVG, cần nội dung hợp lệ XML, ảnh nhúng dạng data URI, và gi
 | `calcRateReductionForLoan` / `sumInterestReduced` | `rateReduction.ts` | Giảm lãi ngắn hạn/hạn mức |
 | `buildRateReductionSchedule` / `resolveReducedRateAnnual` / `summarizeRateReduction` | `rateReduction.ts` | Giảm lãi trung dài hạn |
 | `findActiveCofProgram` / `lookupCofRate` / `calcMarginOverCof` | `cof.ts` | COF |
-| `buildRateSheetHtml` / `findRateSheetBlockers` / `rateSheetFileBase` | `rateSheet.ts` | Xuất tờ chào khách |
+| `hasCasaAlternative` / `casaHoldAmount` / `participationConditions` / `participationQuote` | `rateParticipation.ts` | Điều kiện tham gia (phí hoặc phong tỏa CASA) của gói ngắn hạn 3743 |
+| `buildRateSheetHtml` / `findRateSheetBlockers` / `rateSheetFileBase` | `rateSheet.ts` | Xuất tờ chào khách (hỗ trợ `includeFees`, `includeFtp`) |
 | `cloneRateProgramAPI` / `deleteRateProgramAPI` / `updateRateProgramAPI` | `api/rateQuoteApi.ts` | RPC/PostgREST |
 | `useRateProgramAdmin` | `hooks/useRateProgramAdmin.ts` | Điều phối lưu kỳ / clone / xóa |
 
-**Migration liên quan:** 09 (bảng `RatePrograms` + RLS), 10/13/30 (nạp số liệu),
-**49** (clone bản đầu — chặn mọi chồng lấn, **đã bị thay**), **56** (clone bản hiện
-hành — cho chồng lấn, chỉ chặn trùng đúng ngày bắt đầu; ghi chú xóa dùng CASCADE).
+**Migration liên quan:** 09 (bảng `RatePrograms` + RLS), 10/13/30/84 (nạp số liệu lãi suất, COF, huy động 3541),
+**49** (clone bản đầu — chặn mọi chồng lấn, đã bị thay), **53** (`53_cof_2523_2026_tb_bdh.sql`: COF 2523/2026/TB-BĐH), **56** (clone bản hiện
+hành — cho chồng lấn, chỉ chặn trùng đúng ngày bắt đầu; ghi chú xóa dùng CASCADE), **90** (khóa bản đã xác nhận), **91** (`91_lscv_3743.sql`: LSCV 3743/2026/TB-TGĐ).
