@@ -156,7 +156,8 @@ Màu chữ đặt trên `<span>` bên trong ô, vì `.table-fintech td` cố đ�
 - Cột (`sheet.ts`) có ba loại:
   - `value`: số nhập tay theo kỳ.
   - `diff`: cột bị trừ − cột trừ.
-  - `gap`: kế hoạch − thực hiện. Thực hiện của dòng lũy kế = tổng các cột kỳ; dòng thường = cột kỳ cuối (`actualOf`).
+  - `gap`: kế hoạch trừ thực hiện. Lọc theo năm của cột GAP hoặc kế hoạch và sắp ngày chốt theo thời gian. Dòng số dư dùng đúng kỳ cuối, thiếu số thì để trống. Dòng cộng dồn tính tổng các kỳ có số trong năm. Kế hoạch bằng 0 vẫn tính GAP và để trống tỷ lệ hoàn thành.
+  - Khi có báo cáo thu chi mã 2002, bảng và Felix dùng LNTT lũy kế theo kỳ. Dòng phụ LNTT tháng không hiện trên bảng hay bản xuất. Không lấy số tháng trước bù ngày chưa có báo cáo.
 - `roundTiny` dọn sai số dấu phẩy động trước khi hiển thị.
 - Ẩn dòng: `hiddenRowIds` — dòng con ẩn theo dòng cha. Mặc định ẩn `thuPhi`, `thuNhapLai`, `thuNhapDv` (`DEFAULT_HIDDEN_ROW_IDS`).
 - Xóa cột còn cột khác tham chiếu: `columnDependents` liệt kê để hỏi trước.
