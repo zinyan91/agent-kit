@@ -93,7 +93,7 @@ Write the whole page as plain text before markup.
   applies.
 - Sample details are fine where the brief leaves gaps; list them for the client. Proof is never
   invented: no customers, quotes, reviews, press, logos or business statistics.
-- Run the copy through the `writing` skill.
+- **REQUIRED:** Run final copy through the `writing` skill.
 
 ### 6. Build it, still
 

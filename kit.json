@@ -13,14 +13,12 @@
     }
   },
   "chiVao": {
-    "nha-anh-chatgpt": [
-      "codex"
-    ],
     "codex-with-chatgpt": [
       "codex"
     ]
   },
   "nhomRieng": [
-    "tin-dung"
+    "tin-dung",
+    "document-formatting"
   ]
 }

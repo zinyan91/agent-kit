@@ -1,11 +1,10 @@
 ---
 name: writing
 description: >-
-  Review or rewrite prose so it reads like a person wrote it, without changing what it says. Use for any
-  text someone else will read: docs, READMEs, commit messages, PR descriptions, UI copy, reports, letters,
-  replies, in Vietnamese or English. Catches AI tells such as not-X-but-Y contrasts, one-line closers,
-  staged openers, forced triads, dashes everywhere, inflated claims, sales language, stock AI words, bold
-  labels, chat leftovers and re-explaining what the reader already knows.
+  Use when reviewing or rewriting final human-facing prose (README, user docs, commit messages, PR
+  descriptions, long UI copy, reports, letters) in Vietnamese or English to remove AI-sounding
+  patterns without changing facts. Do NOT use when writing technical specs or plans (docs/specs/,
+  docs/plans/), editing code, tweaking short UI labels during a bugfix, or writing normal chat replies.
 license: MIT
 ---
 

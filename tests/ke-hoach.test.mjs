@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { lapKeHoach, timJunctionMoCoi, quyetDinhThuMucLuat, chonSkill } from '../lib/ke-hoach.mjs';
+
+const GOC_KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const KIT = path.join('D:', 'kit', 'skills');
 const congCu = { claude: { skills: path.join('C:', 'c') }, codex: { skills: path.join('C:', 'x') } };
@@ -81,4 +85,12 @@ test('thư mục luật Antigravity: tạo, ghi đè khi có đánh dấu, xung 
 test('chọn skill theo nhóm', () => {
   assert.deepEqual(chonSkill(['a', 'fp', 'tin-dung'], ['tin-dung', 'fp'], true), ['a']);
   assert.deepEqual(chonSkill(['a', 'fp', 'tin-dung'], ['tin-dung', 'fp'], false), ['a', 'fp', 'tin-dung']);
+});
+
+test('kit.json thật: document-formatting thuộc nhomRieng và nha-anh-chatgpt đã gỡ bỏ', () => {
+  const kit = JSON.parse(fs.readFileSync(path.join(GOC_KIT, 'kit.json'), 'utf8'));
+  assert.ok(kit.nhomRieng.includes('tin-dung'));
+  assert.ok(kit.nhomRieng.includes('document-formatting'));
+  assert.equal(kit.chiVao['nha-anh-chatgpt'], undefined);
+  assert.ok(!fs.existsSync(path.join(GOC_KIT, 'skills', 'nha-anh-chatgpt')));
 });

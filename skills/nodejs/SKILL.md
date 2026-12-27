@@ -1,9 +1,9 @@
 ---
 name: nodejs
 description: >-
-  Decisions for Node.js and TypeScript backends and scripts: framework and runtime choice, module
-  system, layering, errors, async work, validation, secrets and tests. Use when starting or changing a
-  Node API, route handler, server action, CLI or script, or when reviewing one.
+  Use when directly writing, changing, or reviewing Node.js or TypeScript backend code, route
+  handlers, server actions, CLIs, or scripts. Do NOT use when writing high-level specs or plans,
+  or when the task is purely Postgres/Supabase SQL or RLS debugging.
 ---
 
 # Node.js
@@ -79,7 +79,8 @@ you are changing it.
 
 - Secrets live only in environment variables, never in code, tests, fixtures or commits.
 - **No hard-coded fallback for a secret.** `process.env.X || "some-default"` is forbidden. A missing
-  variable throws at startup: `throw new Error('Missing environment variable X')`.
+  variable throws at startup with a clear error naming the variable (follow the repo/kit message
+  convention, e.g. `throw new Error('Chưa cấu hình biến môi trường X')`).
 - Read configuration in one module at startup, validate it, and pass it in; do not read `process.env`
   deep inside business code.
 - Server code does not read public build-time variables (such as `NEXT_PUBLIC_*`) for secrets.

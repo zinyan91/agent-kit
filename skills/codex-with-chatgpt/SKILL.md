@@ -1,11 +1,10 @@
 ﻿---
 name: codex-with-chatgpt
-description: >
-  Use ChatGPT (web) as the planning and review brain for Codex coding sessions,
-  while Codex keeps full execution ownership. Use when the user says
-  "使用 Codex with ChatGPT ..." / "Set up Codex with ChatGPT" / "用 ChatGPT 规划",
-  when they ask to connect ChatGPT to the current workspace, disconnect it,
-  or run a task through the ChatGPT planning loop.
+description: >-
+  Use ONLY when the user explicitly asks for "Codex with ChatGPT" / "使用 Codex with ChatGPT" /
+  "用 ChatGPT 规划", or asks to connect, disconnect, repair, or run a workspace task through the
+  ChatGPT web C2C planning bridge. Do NOT use for normal Codex sessions, general planning, or
+  unrelated tasks.
 ---
 
 # Codex with ChatGPT

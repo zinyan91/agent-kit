@@ -1,6 +1,11 @@
 ---
 name: tin-dung
-description: Kiến thức nghiệp vụ, quy ước kỹ thuật, mô hình bảo mật, công thức tài chính và hướng dẫn phát triển của hệ thống CustomerManager. Dùng khi làm bất cứ việc gì liên quan tới lãi, gốc, lịch trả nợ, LTV, tài sản bảo đảm, hạn mức tín dụng, cho vay từng lần, phân nhóm nợ, sản phẩm vay, giải ngân theo tiến độ, phí phạt trả trước, chào lãi suất theo chương trình, huy động, mua bán vốn nội bộ (COF), thẻ tín dụng, báo cáo tài chính doanh nghiệp, phương án kinh doanh, mã mục đích sử dụng vốn, kiểm soát sau vay, xuất biểu mẫu (.docx/.xlsx/.pptx), bảo mật RLS, quy ước giao diện, kiến trúc dự án hoặc thiết lập môi trường trong codebase này.
+description: >-
+  Chỉ dùng trong repo CustomerManager khi làm việc với nghiệp vụ tín dụng, lãi/gốc, lịch trả nợ,
+  LTV, TSĐB, HMTD/HĐTD/KUNN, cầm cố sổ tiết kiệm, phân nhóm nợ, sản phẩm vay, phí trả trước,
+  chương trình lãi suất, huy động, COF, thẻ tín dụng, BCTC, PAKD, MĐSDV, kiểm soát sau vay, báo
+  cáo, KPI, trợ lý Felix, xuất biểu mẫu, bảo mật RLS hoặc quy ước UI/kiến trúc của hệ thống này.
+  Không dùng ở bất kỳ repo nào khác ngoài CustomerManager.
 ---
 
 # Cẩm Nang & Nghiệp Vụ Tín Dụng — CustomerManager
@@ -23,6 +28,7 @@ SKILL.md giữ phần cốt lõi luôn cần. Chi tiết đầy đủ từng ngh
 | Phân nhóm nợ, số ngày quá hạn, lãi phạt, **nhóm nợ tính sống + cron cập nhật DebtGroup** | `references/debt-classification.md` |
 | LTV theo loại tài sản, hiệu lực định giá, so khớp `CollateralIds` | `references/collateral-ltv.md` |
 | HMTD/HĐTD/KUNN, ba trường hợp hạn mức, đóng HĐTD, số KUNN, `min` ba giới hạn | `references/credit-limit-lifecycle.md` |
+| Huy động & cầm cố sổ tiết kiệm, trả nợ, lãi quá hạn, tất toán sổ, chuyển dữ liệu cũ | `references/savings-pledge.md` |
 | Chào lãi suất theo chương trình, **chồng lấn (bản mới nhất thắng)**, huy động, COF, giảm lãi, nhân bản/xóa chương trình | `references/rate-programs.md` |
 | Thẻ tín dụng: ba trường hợp mở thẻ, hợp đồng thẻ, mã chính sách, biểu phí | `references/credit-cards.md` |
 | Báo cáo tài chính doanh nghiệp (B01a/B02/B01b theo TT133), kiểm tra cân đối, bộ tỉ số | `references/corporate-financial.md` |
@@ -191,4 +197,4 @@ Phê duyệt HMTD  →  Hợp đồng tín dụng (HĐTD)  →  Giấy nhận n�
 4. Test đúng phạm vi: `npx vitest related <tệp đã sửa> --run` (hoặc `npx vitest run --changed`), rồi `npm run build`. Chạy toàn bộ `npm test` chỉ khi sửa thứ dùng chung rộng (kiểu chung, cấu hình, tiện ích lõi, migration) hoặc người dùng yêu cầu.
 5. Nếu đổi CSDL: tạo migration trong `supabase/migrations/`, **áp migration trên Supabase TRƯỚC khi deploy code**.
 6. Kiểm chứng thực tế: file xuất, giao diện, phản hồi CSDL.
-7. Ghi một mục vào `docs/progress/YYYY-MM.md` theo khuôn tại `docs/progress/README.md` (`PROGRESS.md` cũ đã đóng băng, chỉ tra cứu); nếu quy tắc nghiệp vụ thay đổi, **cập nhật file `references/` tương ứng trong repo `D:/agent-kit`** (skill chỉ còn một bản ở đó) rồi commit ở đó, để tài liệu không trôi khỏi code.
+7. Ghi một mục vào `docs/progress/YYYY-MM.md` theo khuôn tại `docs/progress/README.md` (`PROGRESS.md` cũ đã đóng băng, chỉ tra cứu); nếu quy tắc nghiệp vụ thay đổi, **cập nhật tệp `references/` tương ứng ở repo nguồn `agent-kit`** rồi commit ở đó, để tài liệu không trôi khỏi code.

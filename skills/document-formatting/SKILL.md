@@ -1,15 +1,18 @@
 ---
 name: document-formatting
-description: Hướng dẫn chuyên sâu về căn lề, format, định dạng văn bản hành chính, bảng tính Excel, bản in PDF theo Nghị định 30/2020/NĐ-CP và Thông tư 133/2016/TT-BTC trong hệ thống CustomerManager. Kích hoạt khi làm việc với xuất file, in ấn, PDF, bảng kê, báo cáo tài chính, hợp đồng và biểu mẫu.
+description: >-
+  Chỉ dùng trong repo CustomerManager khi tạo hoặc chỉnh sửa mẫu HTML in A4, bản in PDF, bảng kê
+  hoặc định dạng số kế toán Excel theo Nghị định 30/2020/NĐ-CP và Thông tư 133/2016/TT-BTC. Không
+  dùng ở các repo khác (như pdf-toolkit, felix-office) hoặc khi đang viết spec/plan.
 ---
 
-# Kỹ Năng Định Dạng Văn Bản, Bảng Biểu & Xuất Bản In (Document Formatting & Printing)
+# Định dạng văn bản, bảng biểu và xuất bản in (CustomerManager)
 
-Skill này cung cấp các tiêu chuẩn kỹ thuật, công thức phân trang, mẫu CSS in ấn và cấu trúc bảng biểu chuẩn của hệ thống CustomerManager.
+Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫu CSS in ấn và cấu trúc bảng biểu chuẩn của hệ thống CustomerManager.
 
 ---
 
-## 1. Mẫu HTML/CSS Chuẩn Bản In A4 Dọc (Standard Portrait Print Template)
+## 1. Mẫu HTML/CSS chuẩn bản in A4 dọc
 
 ```html
 <!DOCTYPE html>
@@ -128,7 +131,7 @@ Skill này cung cấp các tiêu chuẩn kỹ thuật, công thức phân trang,
 
 ---
 
-## 2. Quy Tắc Bảng Tính: Dòng TỔNG CỘNG
+## 2. Quy tắc bảng tính: dòng TỔNG CỘNG
 
 Luôn render dòng tổng cộng bên trong thẻ `<tfoot>` hoặc là hàng `<tr>` cuối cùng của `<tbody>`:
 
@@ -146,7 +149,7 @@ Luôn render dòng tổng cộng bên trong thẻ `<tfoot>` hoặc là hàng `<t
 
 ---
 
-## 3. Thuật Toán Phân Trang Chống Trang Trắng (Pagination Heuristic)
+## 3. Thuật toán phân trang chống trang trắng
 
 Khi một danh sách có nhiều trang (như Bảng kê vật dụng, Bảng kê mua bán):
 - Trang 1 (có tiêu đề và thông tin): Sức chứa tối đa thường là `28 - 32` dòng.
@@ -157,7 +160,7 @@ Khi một danh sách có nhiều trang (như Bảng kê vật dụng, Bảng kê
 
 ---
 
-## 4. Định Dạng Số Chuẩn Kế Toán (Number Formatting Rules)
+## 4. Định dạng số chuẩn kế toán
 
 ```typescript
 export function formatAccountingVnd(val: number): string {

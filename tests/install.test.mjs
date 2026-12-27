@@ -25,8 +25,8 @@ before(() => {
   fs.writeFileSync(gitCauHinh, '');
   fs.mkdirSync(trongNha('.claude'), { recursive: true });
   fs.writeFileSync(trongNha('.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'agent-kit@agent-kit': true } }));
-  fs.mkdirSync(trongNha('.codex', 'skills', 'nha-anh-chatgpt'), { recursive: true });
-  fs.copyFileSync(path.join(KIT, 'skills', 'nha-anh-chatgpt', 'SKILL.md'), trongNha('.codex', 'skills', 'nha-anh-chatgpt', 'SKILL.md'));
+  fs.mkdirSync(trongNha('.codex', 'skills', 'codex-with-chatgpt'), { recursive: true });
+  fs.copyFileSync(path.join(KIT, 'skills', 'codex-with-chatgpt', 'SKILL.md'), trongNha('.codex', 'skills', 'codex-with-chatgpt', 'SKILL.md'));
   fs.writeFileSync(trongNha('.codex', 'AGENTS.md'), 'Luật riêng tự viết\n');
   fs.mkdirSync(trongNha('.claude', 'commands'), { recursive: true });
   fs.writeFileSync(trongNha('.claude', 'commands', 'fp.md'), 'cu');
@@ -38,8 +38,10 @@ test('cài lần đầu: nối skill, luật, hook; không đụng lệnh /fp c�
   const kq = chay();
   assert.equal(kq.status, 0, kq.stderr + kq.stdout);
   assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'tin-dung')));
+  assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'document-formatting')));
   assert.equal(chay('--ca-hai').status, 0);
   assert.ok(laJunction(trongNha('.claude', 'skills', 'tin-dung')));
+  assert.ok(laJunction(trongNha('.claude', 'skills', 'document-formatting')));
   assert.ok(fs.existsSync(trongNha('.claude', 'skills', 'tin-dung', 'SKILL.md')));
   assert.ok(laJunction(trongNha('.gemini', 'config', 'skills', 'writing')));
   const luatAg = trongNha('.gemini', 'config', 'rules');
@@ -59,13 +61,13 @@ test('máy nguồn: ~/.agent-kit là junction về kit, trạng thái máy đư�
 });
 
 test('skill chỉ dành cho Codex không vào Claude và Antigravity', () => {
-  assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'nha-anh-chatgpt')));
+  assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'codex-with-chatgpt')));
   assert.ok(!fs.existsSync(trongNha('.gemini', 'config', 'skills', 'codex-with-chatgpt')));
   assert.ok(laJunction(trongNha('.codex', 'skills', 'codex-with-chatgpt')));
 });
 
 test('thư mục thật giống bản kit được thay bằng junction', () => {
-  assert.ok(laJunction(trongNha('.codex', 'skills', 'nha-anh-chatgpt')));
+  assert.ok(laJunction(trongNha('.codex', 'skills', 'codex-with-chatgpt')));
 });
 
 test('luật Codex nằm trong vùng mốc, giữ phần tự viết', () => {
@@ -104,15 +106,19 @@ test('junction của skill đã xoá bị gỡ, thư mục tự tạo thì giữ
 
 test('--chi-chung gỡ nhóm riêng, chạy lại không cờ thì nối lại', () => {
   const tinDung = trongNha('.claude', 'skills', 'tin-dung');
+  const docFmt = trongNha('.claude', 'skills', 'document-formatting');
   assert.equal(chay('--chi-chung').status, 0);
   assert.throws(() => fs.lstatSync(tinDung));
+  assert.throws(() => fs.lstatSync(docFmt));
   assert.ok(laJunction(trongNha('.claude', 'skills', 'writing')));
   assert.equal(chay().status, 0);
   assert.throws(() => fs.lstatSync(tinDung));
+  assert.throws(() => fs.lstatSync(docFmt));
   const kiem = chay('--kiem');
   assert.equal(kiem.status, 0, kiem.stderr);
   assert.equal(chay('--ca-hai').status, 0);
   assert.ok(laJunction(tinDung));
+  assert.ok(laJunction(docFmt));
   assert.equal(JSON.parse(fs.readFileSync(trongNha('.agent-kit-may.json'), 'utf8')).chiChung, false);
 });
 

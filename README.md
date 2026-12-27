@@ -22,8 +22,8 @@ npx -y github:zinyan91/agent-kit
 ```
 
 Lệnh này tải kit về `%USERPROFILE%\.agent-kit`, nối skill cho ba công cụ, nạp luật, đặt git hook và cài
-plugin Claude (nếu máy có lệnh `claude`). Trình cài hỏi có thêm skill riêng `tin-dung` và Superpowers
-khi chạy trong terminal tương tác. Lệnh sau chọn bộ skill chung:
+plugin Claude (nếu máy có lệnh `claude`). Trình cài hỏi có thêm nhóm skill riêng (`tin-dung`,
+`document-formatting`) và Superpowers khi chạy trong terminal tương tác. Lệnh sau chọn bộ skill chung:
 
 ```powershell
 npx -y github:zinyan91/agent-kit --chi-chung
@@ -56,14 +56,20 @@ do nó tạo: gặp xung đột thì dừng và báo. Bản cũ nó thay thế �
 
 Máy dùng chỉ nhận những gì đã push. Sửa xong ở đây thì commit và `git push`.
 
-Khi cài trên máy mới, cả hai lựa chọn đều mặc định bỏ qua. Với `tin-dung`, nhấn Enter giữ lựa chọn
-đã lưu nếu từng cài kit. Superpowers được chọn theo từng lần chạy.
+Khi cài trên máy mới, cả hai lựa chọn đều mặc định bỏ qua. Với nhóm skill riêng (`tin-dung`,
+`document-formatting`), nhấn Enter giữ lựa chọn đã lưu nếu từng cài kit. Superpowers được chọn theo từng
+lần chạy.
 
 Khi người dùng nhờ cài kit trong chat Codex, Claude Code hoặc Antigravity, agent hỏi ngay trong chat
 những lựa chọn người dùng chưa nêu. Sau khi người dùng trả lời, truyền cả hai cờ tương ứng để trình
-cài không hỏi lại: `--ca-hai` hoặc `--chi-chung` cho `tin-dung`, `--superpowers` hoặc
+cài không hỏi lại: `--ca-hai` hoặc `--chi-chung` cho nhóm skill riêng, `--superpowers` hoặc
 `--bo-superpowers` cho Superpowers. Cả `npx` và `install.mjs` nhận các cờ này. Cập nhật nền giữ
-lựa chọn `tin-dung` đã lưu và bỏ qua Superpowers.
+lựa chọn nhóm skill đã lưu và bỏ qua Superpowers.
+
+Khi dùng kèm Superpowers, luật trong `rules/00-cach-lam-viec.md` quy định thứ tự ưu tiên (yêu cầu người
+dùng > luật riêng repo > luật chung kit > skill) và phân pha gọi skill: pha brainstorm và viết kế hoạch
+(`docs/specs/`, `docs/plans/`) chỉ nạp skill quy trình, không kéo skill thực thi như `ui-design` hay
+`postgres` lên khi chưa viết mã.
 
 Trình cài dùng marketplace chính thức của Claude Code và Codex,
 còn Antigravity dùng plugin từ repo Superpowers qua `agy`. Nếu thiếu CLI, trình cài báo bỏ qua

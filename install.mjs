@@ -19,7 +19,7 @@ const chiChungDaLuu = docTrangThai().chiChung;
 const hoiTrongTerminal = cheDo === 'cai' && process.stdin.isTTY && process.stdout.isTTY;
 const chiChung = process.argv.includes('--chi-chung') ? true
   : process.argv.includes('--ca-hai') ? false
-    : hoiTrongTerminal ? !(await hoiCoKhong('Cài thêm skill tin-dung?', !chiChungDaLuu))
+    : hoiTrongTerminal ? !(await hoiCoKhong('Cài thêm nhóm skill riêng (tin-dung, document-formatting)?', !chiChungDaLuu))
       : chiChungDaLuu;
 const cauHinh = JSON.parse(fs.readFileSync(path.join(KIT, 'kit.json'), 'utf8'));
 const THU_MUC_SKILL = path.join(KIT, 'skills');
@@ -38,7 +38,7 @@ const skillTrongKit = fs.readdirSync(THU_MUC_SKILL, { withFileTypes: true }).fil
 const skills = chonSkill(skillTrongKit, cauHinh.nhomRieng ?? [], chiChung);
 const tepLuat = docLuatChoMay(THU_MUC_LUAT, tenMay());
 const noiDungLuatCodex =
-  `# Luật chung (agent-kit)\n\nSinh tự động từ ${THU_MUC_LUAT} bởi install.mjs — đừng sửa tay trong vùng mốc; sửa ở kit rồi chạy lại.\n\n${ghepLuat(tepLuat)}`;
+  `# Luật chung (agent-kit)\n\nSinh tự động từ ${THU_MUC_LUAT} bởi install.mjs — đừng sửa tay trong vùng mốc; sửa ở kit rồi chạy lại.\nÁp dụng cho mọi repo. Luật riêng của repo (AGENTS.md / CLAUDE.md) bổ sung và thắng khi mâu thuẫn.\n\n${ghepLuat(tepLuat)}`;
 
 const junctions = lapKeHoach({ thuMucSkillKit: THU_MUC_SKILL, skills, congCu, chiVao: cauHinh.chiVao ?? {}, hienTrang }).map((h) => ({
   ...h,

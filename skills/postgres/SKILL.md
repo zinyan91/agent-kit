@@ -1,10 +1,9 @@
 ---
 name: postgres
 description: >-
-  Postgres and Supabase rules for schema, migrations, RLS, indexes, queries, locking and diagnosis. Use
-  before writing or changing anything that lives in a Postgres database (tables, columns, migrations,
-  RLS policies, indexes, functions, triggers, queues) and when a query is slow, a lock blocks, a
-  connection pool runs out, or rows show up for the wrong user.
+  Use before directly writing, editing, or diagnosing Postgres/Supabase SQL, schemas, migrations,
+  RLS policies, indexes, functions, triggers, queues, locks, or slow queries and connection pools.
+  Do NOT use when brainstorming high-level ideas or writing plans before touching SQL or schema.
 ---
 
 # Postgres

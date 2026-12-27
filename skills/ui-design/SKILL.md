@@ -1,11 +1,10 @@
 ---
 name: ui-design
 description: >-
-  Build, restyle, polish or review web and app UI in any stack (HTML/CSS, React, Next.js, Vue, Svelte,
-  Tailwind) so it does not look templated or AI-made. Covers both kinds of screen: app screens people
-  work in (dashboards, admin, tables, forms, settings) and public pages people read (landing, product,
-  portfolio, one-pager). Use whenever you design or change a screen, or when the user says it looks
-  generic, templated, sloppy or "like AI made it". Ships a source linter and a real-browser inspector.
+  Use when directly writing, restyling, polishing, or reviewing web/app UI code or screenshots
+  (HTML/CSS, React, Next.js, Vue, Svelte, Tailwind) for app screens or public pages, or when the
+  user says an existing screen looks generic, templated, or AI-made. Do NOT use when brainstorming,
+  writing specs or plans, or working on backend or non-UI logic.
 license: MIT
 ---
 
@@ -106,11 +105,13 @@ The full run is in `references/public-page.md`:
 ## 5. Measure
 
 Scripts need Node (lint ≥ 18, inspect ≥ 22) and, for the inspector, an installed Chrome, Edge or
-Chromium (or `CHROME_PATH`). Run them from the project root; output goes to `.tmp/ui-design/`.
+Chromium (or `CHROME_PATH`). Run them from the project root; output goes to `.tmp/ui-design/`. Use
+`"$HOME/.agent-kit/..."` (not literal `~`) so the command works in both Windows PowerShell 5.1 and
+Git Bash.
 
 ```bash
-node <skill>/scripts/lint.mjs <source files or folder> [--app] [--allow rule,rule]
-node <skill>/scripts/inspect.mjs <url or path/to/index.html> [--app] [--allow rule,rule]
+node "$HOME/.agent-kit/skills/ui-design/scripts/lint.mjs" <source files or folder> [--app] [--allow rule,rule]
+node "$HOME/.agent-kit/skills/ui-design/scripts/inspect.mjs" <url or path/to/index.html> [--app] [--allow rule,rule]
 ```
 
 - `scripts/lint.mjs` scans source for banned patterns and stock copy. Exit 1 on any FAIL.
