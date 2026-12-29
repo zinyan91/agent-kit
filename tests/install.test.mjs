@@ -34,7 +34,7 @@ before(() => {
 
 after(() => fs.rmSync(nha, { recursive: true, force: true }));
 
-test('cài lần đầu: nối skill, luật, hook; không đụng lệnh /fp của công cụ khác', () => {
+test('Install links, rules and hooks while preserving /fp', () => {
   const kq = chay();
   assert.equal(kq.status, 0, kq.stderr + kq.stdout);
   assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'tin-dung')));
@@ -51,7 +51,7 @@ test('cài lần đầu: nối skill, luật, hook; không đụng lệnh /fp c�
   assert.match(fs.readFileSync(gitCauHinh, 'utf8'), /hooksPath = .*git-hooks/);
 });
 
-test('máy nguồn: ~/.agent-kit là junction về kit, trạng thái máy được ghi', () => {
+test('Record the source role and link ~/.agent-kit', () => {
   const nhaKit = trongNha('.agent-kit');
   assert.ok(laJunction(nhaKit));
   assert.equal(path.resolve(fs.readlinkSync(nhaKit)).toLowerCase(), path.resolve(KIT).toLowerCase());
@@ -60,24 +60,24 @@ test('máy nguồn: ~/.agent-kit là junction về kit, trạng thái máy đư�
   assert.equal(tt.vai, 'nguon');
 });
 
-test('skill chỉ dành cho Codex không vào Claude và Antigravity', () => {
+test('Limit Codex-only skills to Codex', () => {
   assert.ok(!fs.existsSync(trongNha('.claude', 'skills', 'codex-with-chatgpt')));
   assert.ok(!fs.existsSync(trongNha('.gemini', 'config', 'skills', 'codex-with-chatgpt')));
   assert.ok(laJunction(trongNha('.codex', 'skills', 'codex-with-chatgpt')));
 });
 
-test('thư mục thật giống bản kit được thay bằng junction', () => {
+test('Replace an identical skill directory with a junction', () => {
   assert.ok(laJunction(trongNha('.codex', 'skills', 'codex-with-chatgpt')));
 });
 
-test('luật Codex nằm trong vùng mốc, giữ phần tự viết', () => {
+test('Preserve custom Codex rules outside the managed block', () => {
   const s = fs.readFileSync(trongNha('.codex', 'AGENTS.md'), 'utf8');
   assert.match(s, /^Luật riêng tự viết/);
-  assert.match(s, /<!-- agent-kit:bat-dau -->[\s\S]*# Cách làm việc[\s\S]*<!-- agent-kit:ket-thuc -->/);
+  assert.match(s, /<!-- agent-kit:bat-dau -->[\s\S]*# Working agreements[\s\S]*<!-- agent-kit:ket-thuc -->/);
   assert.doesNotMatch(s, /trigger: always_on/);
 });
 
-test('chạy lần hai: không đổi gì, không lỗi', () => {
+test('Reinstall without changes or errors', () => {
   const truoc = fs.readFileSync(trongNha('.codex', 'AGENTS.md'), 'utf8');
   const kq = chay();
   assert.equal(kq.status, 0, kq.stderr);
@@ -85,17 +85,17 @@ test('chạy lần hai: không đổi gì, không lỗi', () => {
   assert.equal(fs.readFileSync(trongNha('.codex', 'AGENTS.md'), 'utf8'), truoc);
 });
 
-test('--kiem sạch sau khi cài', () => {
+test('Pass --kiem after installation', () => {
   const kq = chay('--kiem');
   assert.equal(kq.status, 0, kq.stderr);
-  assert.match(kq.stdout, /Sạch/);
+  assert.match(kq.stdout, /Clean/);
 });
 
-test('junction của skill đã xoá bị gỡ, thư mục tự tạo thì giữ', () => {
+test('Remove obsolete skill junctions and keep unmanaged directories', () => {
   const daXoa = trongNha('.claude', 'skills', 'da-xoa');
   fs.symlinkSync(path.join(KIT, 'skills', 'da-xoa'), daXoa, 'junction');
   fs.mkdirSync(trongNha('.claude', 'skills', 'tu-tao'));
-  assert.match(chay('--kiem').stderr, /da-xoa → claude: junction mồ côi/);
+  assert.match(chay('--kiem').stderr, /da-xoa → claude: orphaned junction/);
   const kq = chay();
   assert.equal(kq.status, 0, kq.stderr + kq.stdout);
   assert.ok(!fs.existsSync(daXoa) && !fs.lstatSync(path.dirname(daXoa)).isSymbolicLink());
@@ -104,7 +104,7 @@ test('junction của skill đã xoá bị gỡ, thư mục tự tạo thì giữ
   fs.rmSync(trongNha('.claude', 'skills', 'tu-tao'), { recursive: true });
 });
 
-test('--chi-chung gỡ nhóm riêng, chạy lại không cờ thì nối lại', () => {
+test('Persist --chi-chung until --ca-hai restores private skills', () => {
   const tinDung = trongNha('.claude', 'skills', 'tin-dung');
   const docFmt = trongNha('.claude', 'skills', 'document-formatting');
   assert.equal(chay('--chi-chung').status, 0);
@@ -122,7 +122,7 @@ test('--chi-chung gỡ nhóm riêng, chạy lại không cờ thì nối lại',
   assert.equal(JSON.parse(fs.readFileSync(trongNha('.agent-kit-may.json'), 'utf8')).chiChung, false);
 });
 
-test('junction luật kiểu cũ trỏ về rules/ của kit được thay bằng thư mục thật', () => {
+test('Migrate the legacy rules junction to a directory', () => {
   const luatAg = trongNha('.gemini', 'config', 'rules');
   fs.rmSync(luatAg, { recursive: true });
   fs.symlinkSync(path.join(KIT, 'rules'), luatAg, 'junction');
@@ -132,46 +132,46 @@ test('junction luật kiểu cũ trỏ về rules/ của kit được thay bằn
   assert.ok(fs.existsSync(path.join(KIT, 'rules', 'may', 'JINGYUE.md')));
 });
 
-test('thư mục luật Antigravity tự tạo (không đánh dấu): xung đột, không đụng vào', () => {
+test('Preserve unmanaged Antigravity rules and report a conflict', () => {
   const luatAg = trongNha('.gemini', 'config', 'rules');
   fs.rmSync(luatAg, { recursive: true });
   fs.mkdirSync(luatAg);
   fs.writeFileSync(path.join(luatAg, 'cua-toi.md'), 'luat rieng');
   const kq = chay();
   assert.notEqual(kq.status, 0);
-  assert.match(kq.stderr, /luật → antigravity: XUNG ĐỘT/);
+  assert.match(kq.stderr, /rules → antigravity: CONFLICT/);
   assert.deepEqual(fs.readdirSync(luatAg), ['cua-toi.md']);
   fs.rmSync(luatAg, { recursive: true });
   assert.equal(chay().status, 0);
 });
 
-test('thư mục thật khác bản kit: báo xung đột, không đụng vào', () => {
+test('Preserve divergent skill directories and report a conflict', () => {
   const dich = trongNha('.claude', 'skills', 'tin-dung');
   fs.unlinkSync(dich);
   fs.mkdirSync(dich);
   fs.writeFileSync(path.join(dich, 'SKILL.md'), 'ban khac');
   const kq = chay();
   assert.notEqual(kq.status, 0);
-  assert.match(kq.stderr, /XUNG ĐỘT/);
+  assert.match(kq.stderr, /CONFLICT/);
   assert.equal(fs.readFileSync(path.join(dich, 'SKILL.md'), 'utf8'), 'ban khac');
   assert.notEqual(chay('--kiem').status, 0);
   fs.rmSync(dich, { recursive: true });
 });
 
-test('~/.agent-kit đã là thư mục thật: xung đột, không xoá', () => {
+test('Preserve an existing ~/.agent-kit directory on conflict', () => {
   const nhaKit = trongNha('.agent-kit');
   fs.unlinkSync(nhaKit);
   fs.mkdirSync(nhaKit);
   fs.writeFileSync(path.join(nhaKit, 'giu.txt'), 'x');
   const kq = chay();
   assert.notEqual(kq.status, 0);
-  assert.match(kq.stderr, /~\/\.agent-kit: XUNG ĐỘT/);
+  assert.match(kq.stderr, /~\/\.agent-kit: CONFLICT/);
   assert.ok(fs.existsSync(path.join(nhaKit, 'giu.txt')));
   fs.rmSync(nhaKit, { recursive: true });
   assert.equal(chay().status, 0);
 });
 
-test('hooksPath đang trỏ chỗ khác: không ghi đè', () => {
+test('Keep custom hooksPath settings', () => {
   fs.writeFileSync(gitCauHinh, '[core]\n\thooksPath = E:/khac\n');
   const kq = chay();
   assert.notEqual(kq.status, 0);
@@ -179,7 +179,7 @@ test('hooksPath đang trỏ chỗ khác: không ghi đè', () => {
   fs.writeFileSync(gitCauHinh, '');
 });
 
-test('--go gỡ junction, vùng mốc và hooksPath; giữ phần tự viết', () => {
+test('Remove managed links, rules and hooksPath with --go while preserving custom text', () => {
   assert.equal(chay().status, 0);
   const kq = chay('--go');
   assert.equal(kq.status, 0, kq.stderr);
@@ -190,7 +190,7 @@ test('--go gỡ junction, vùng mốc và hooksPath; giữ phần tự viết', 
   assert.doesNotMatch(fs.readFileSync(gitCauHinh, 'utf8'), /hooksPath/);
 });
 
-test('Superpowers chỉ gọi CLI chính thức khi cài với --superpowers', () => {
+test('Invoke official Superpowers CLIs only with --superpowers', () => {
   const bin = trongNha('bin');
   const nhatKy = trongNha('superpowers.log');
   const windows = process.platform === 'win32';

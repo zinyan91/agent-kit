@@ -1,137 +1,110 @@
 ---
 name: tin-dung
 description: >-
-  Chỉ dùng trong repo CustomerManager khi làm việc với nghiệp vụ tín dụng, lãi/gốc, lịch trả nợ,
-  LTV, TSĐB, HMTD/HĐTD/KUNN, cầm cố sổ tiết kiệm, phân nhóm nợ, sản phẩm vay, phí trả trước,
-  chương trình lãi suất, huy động, COF, thẻ tín dụng, BCTC, PAKD, MĐSDV, kiểm soát sau vay, báo
-  cáo, KPI, trợ lý Felix, xuất biểu mẫu, bảo mật RLS hoặc quy ước UI/kiến trúc của hệ thống này.
-  Không dùng ở bất kỳ repo nào khác ngoài CustomerManager.
+  Use ONLY when working on CustomerManager credit rules, interest, principal, loan schedules,
+  LTV, TSĐB, HMTD/HĐTD/KUNN, pledged savings, debt classification, products, prepayment fees,
+  rates, deposits, COF, cards, BCTC, PAKD, MĐSDV, post-loan controls, reports, KPI, form data
+  or business permissions. Do NOT use outside CustomerManager, for layout-only changes, print
+  formatting or pure SQL optimization.
 ---
 
-# Cẩm Nang & Nghiệp Vụ Tín Dụng — CustomerManager
+# CustomerManager credit operations
 
-Ứng dụng web quản lý hồ sơ tín dụng ngân hàng: khách hàng, hợp đồng tín dụng (HĐTD), giấy nhận nợ (KUNN), tài sản bảo đảm (TSĐB), thẻ tín dụng, lịch trả nợ và các công cụ tính toán phục vụ tư vấn.
+Confirm formulas, reporting period and business permissions. Compare the screen and export against
+the same data. Distinguish zero from missing values. Use document-formatting for print layout and
+postgres for SQL/RLS changes only. Keep architecture, security, conventions and calculations in
+this guide and its references instead of inline source comments.
 
-Mã nguồn **không chứa chú thích trực tiếp trong code**. Toàn bộ giải thích kiến trúc, mô hình bảo mật, quy ước kỹ thuật và công thức tài chính nằm ở **tài liệu này** (tổng quan + quy tắc cốt lõi) và **thư mục `references/`** (chi tiết từng nghiệp vụ).
+Before changing money, interest, principal, LTV, limits or security, read this guide and the matching
+reference. When documentation disagrees with the implementation, check the code and correct the docs.
 
-> **Quy tắc bất biến:** Trước khi sửa bất cứ thứ gì liên quan tới tiền, lãi, gốc, LTV, hạn mức hoặc bảo mật — đọc SKILL.md này, rồi mở đúng file trong `references/` cho mảng đang làm. **CODE là nguồn sự thật**: nếu tài liệu mâu thuẫn code, tin code và sửa tài liệu.
+## Reference map
 
----
+| Task | Read first |
+| --- | --- |
+| Repayment schedules, Actual/365, principal allocation and rounding, grace, prepayment and principal conservation | `references/loan-math.md` |
+| Delinquency days, penalties, live debt group and DebtGroup cron | `references/debt-classification.md` |
+| Collateral LTV, appraisal validity and CollateralIds matching | `references/collateral-ltv.md` |
+| HMTD/HĐTD/KUNN, three limit cases, closing, numbering and minimum of three limits | `references/credit-limit-lifecycle.md` |
+| Deposits, pledged savings, repayment, overdue interest, settlement and legacy migration | `references/savings-pledge.md` |
+| Rate quotes, overlapping programs (latest wins), deposits, COF, discounts, cloning and deletion | `references/rate-programs.md` |
+| Three card issuance scenarios, contracts, policy codes and fees | `references/credit-cards.md` |
+| Corporate BCTC (TT133 B01a/B02/B01b), balance checks and ratios | `references/corporate-financial.md` |
+| PAKD credit limits, prepayment analysis and TOI | `references/business-plan.md` |
+| MĐSDV codes (levels 5/6), FBE conventions, normalization and search | `references/loan-purpose-mdsdv.md` |
+| Customer records, OwnerId, deleting customers/contracts and post-loan controls | `references/customer-and-post-loan.md` |
+| RLS, roles, SystemConfig, database conventions, SECURITY INVOKER/DEFINER and pg_cron | `references/security-database.md` |
+| Real .docx/.xlsx/.pptx, iframe printing, numbers in words and schedules with formulas | `references/export-documents.md` |
+| Light/dark tokens, numeric and currency formats, i18n, routing, disabled backdrop-blur, de-nesting and logo | `references/ui-conventions.md` |
+| Ancillary inventory, purchase/sales lists and retail invoices | `references/retail-inventory.md` |
+| Maturities, active loans, debt group imports and transitions (2–5), collections, disbursements, account officers and KQKD | `references/report-center.md` |
+| Teams, membership history, Leader, team access, KPI periods, targets, imports, closing/reopening, forecasts and batches | `references/team-kpi.md` |
+| Felix assistant, Gemini API, Antigravity, role-based tools and report import/export | `references/ai-assistant.md` |
 
-## 1. Bản đồ điều hướng — mở `references/` nào khi làm gì
+## Environment and structure
 
-SKILL.md giữ phần cốt lõi luôn cần. Chi tiết đầy đủ từng nghiệp vụ nằm trong `references/`. Mở đúng file trước khi chạm vào mảng đó:
+React 19, TypeScript, Vite, TailwindCSS 4 (light/dark), Recharts, Lucide, Vitest and Vercel.
+The browser uses @supabase/supabase-js directly. Without a separate backend, access depends on
+Supabase Auth and PostgreSQL RLS. Copy .env.example to .env for VITE_SUPABASE_URL and
+VITE_SUPABASE_ANON_KEY. Never commit .env. Fail immediately on missing values without fallbacks.
 
-| Đang làm về... | Mở file |
-| :--- | :--- |
-| Lịch trả nợ, tính lãi Actual/365, phân bổ & làm tròn gốc, ân hạn, trả trước hạn, bất biến Σgốc | `references/loan-math.md` |
-| Phân nhóm nợ, số ngày quá hạn, lãi phạt, **nhóm nợ tính sống + cron cập nhật DebtGroup** | `references/debt-classification.md` |
-| LTV theo loại tài sản, hiệu lực định giá, so khớp `CollateralIds` | `references/collateral-ltv.md` |
-| HMTD/HĐTD/KUNN, ba trường hợp hạn mức, đóng HĐTD, số KUNN, `min` ba giới hạn | `references/credit-limit-lifecycle.md` |
-| Huy động & cầm cố sổ tiết kiệm, trả nợ, lãi quá hạn, tất toán sổ, chuyển dữ liệu cũ | `references/savings-pledge.md` |
-| Chào lãi suất theo chương trình, **chồng lấn (bản mới nhất thắng)**, huy động, COF, giảm lãi, nhân bản/xóa chương trình | `references/rate-programs.md` |
-| Thẻ tín dụng: ba trường hợp mở thẻ, hợp đồng thẻ, mã chính sách, biểu phí | `references/credit-cards.md` |
-| Báo cáo tài chính doanh nghiệp (B01a/B02/B01b theo TT133), kiểm tra cân đối, bộ tỉ số | `references/corporate-financial.md` |
-| Phương án kinh doanh tính hạn mức, phân tích trả nợ trước hạn, TOI | `references/business-plan.md` |
-| Mã mục đích sử dụng vốn (cấp 5/cấp 6), quy ước FBE, dữ liệu chuẩn hóa, tìm kiếm | `references/loan-purpose-mdsdv.md` |
-| Hồ sơ khách hàng, phân quyền `OwnerId`, xóa KH/HĐTD, kiểm soát sau vay | `references/customer-and-post-loan.md` |
-| RLS, ba vai trò master_admin/user_admin/user, `SystemConfig`, quy ước CSDL, `SECURITY INVOKER`/`DEFINER`, pg_cron | `references/security-database.md` |
-| Xuất `.docx`/`.xlsx`/`.pptx` thật, in qua iframe, đọc số thành chữ, xuất lịch kèm công thức | `references/export-documents.md` |
-| Lớp token Sáng/Tối, định dạng số/tiền, i18n, định tuyến, **backdrop-blur bị vô hiệu**, de-nesting, Logo | `references/ui-conventions.md` |
-| Kho hàng, bảng kê mua bán, hóa đơn bán lẻ (phân hệ phụ trợ, không phải lõi tín dụng) | `references/retail-inventory.md` |
-| Trung tâm báo cáo: đến hạn, danh mục đang vay, **báo cáo nợ nhóm (nạp file, chuyển nhóm, nhóm 2–5)**, **thu nợ giải ngân + cán bộ quản lý**, KQKD | `references/report-center.md` |
-| Nhóm & thành viên (lịch sử, Leader), đọc dữ liệu theo nhóm, kỳ KPI, chỉ tiêu, nạp số liệu KPI, đóng/mở kỳ, Dự báo KPI, KPI theo đợt | `references/team-kpi.md` |
-| Trợ lý Felix: Gemini API, Antigravity, công cụ theo quyền, nhập và xuất báo cáo | `references/ai-assistant.md` |
-
----
-
-## 2. Công nghệ & Môi trường phát triển
-
-| Thành phần | Lựa chọn |
-| :--- | :--- |
-| **Giao diện** | React 19 + TypeScript + Vite |
-| **Kiểu dáng** | TailwindCSS 4, giao diện Sáng / Tối |
-| **Biểu đồ & Biểu tượng** | Recharts, Lucide Icons |
-| **Dữ liệu & Xác thực** | Supabase (PostgreSQL + Auth + Row Level Security) |
-| **Kiểm thử** | Vitest |
-| **Triển khai** | Vercel |
-
-Ứng dụng gọi trực tiếp Supabase từ trình duyệt qua `@supabase/supabase-js`. **Không có tầng backend riêng** — an toàn dữ liệu dựa hoàn toàn vào Auth và RLS ở phía PostgreSQL.
-
-### Thiết lập & lệnh vận hành
-
-Tạo `.env` từ `.env.example` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). **Không commit `.env`** — ứng dụng báo lỗi ngay khi thiếu biến môi trường thay vì âm thầm dùng giá trị dự phòng.
-
-```bash
-npm install
-npm run dev        # Máy chủ phát triển Vite
-npm run build      # Kiểm tra kiểu TypeScript + đóng gói
-npx vitest related <tệp đã sửa> --run   # Test của phần vừa sửa và phần phụ thuộc
-npm test           # Toàn bộ test (chỉ khi sửa thứ dùng chung rộng hoặc được yêu cầu)
-npm run lint       # Kiểm tra mã nguồn (Oxlint / ESLint)
-```
-
----
-
-## 3. Cấu trúc thư mục & Nguyên tắc tổ chức
+Use npm install, npm run dev (Vite), npm run lint (Oxlint/ESLint) and npm run build (types and bundle).
 
 ```
-src/
-├── components/
-│   ├── views/        Màn hình chính từng phân hệ
-│   ├── portfolio/    Khoản vay & Giấy nhận nợ (KUNN)
-│   ├── collateral/   Tài sản bảo đảm
-│   ├── calculator/   9 công cụ tính toán tài chính
-│   ├── rate/         Chào lãi suất & biểu lãi suất huy động
-│   ├── card/         Thẻ tín dụng
-│   ├── corporateFinancial/  Báo cáo tài chính doanh nghiệp
-│   ├── inventory/    Kho hàng, bảng kê, hóa đơn bán lẻ
-│   ├── mdsdv/        Tra cứu mã mục đích sử dụng vốn
-│   └── documents/    Soạn & xuất biểu mẫu (.docx, .xlsx, .pptx)
-├── context/          Theme, Format, Date, Font, Auth, Confirm
-├── hooks/            Controller cho từng màn (tách state khỏi view)
-├── lib/              Logic nghiệp vụ THUẦN (pure functions) + tầng data access
-└── types/            Kiểu dữ liệu TypeScript dùng chung
-supabase/migrations/  Script SQL migration chạy theo thứ tự
+src/components/
+  views/               module screens
+  portfolio/           loans and KUNN
+  collateral/          pledged assets
+  calculator/          nine financial calculators
+  rate/                quotes and deposit rates
+  card/                credit cards
+  corporateFinancial/  corporate statements
+  inventory/           stock, lists and receipts
+  mdsdv/               purpose codes
+  documents/           Office templates and exports
+src/context/           Theme, Format, Date, Font, Auth, Confirm
+src/hooks/             screen controllers
+src/lib/               pure business functions and data access
+src/types/             shared TypeScript types
+supabase/migrations/   ordered SQL migrations
 ```
 
-**Nguyên tắc bất di:** mọi công thức tính tiền **phải là hàm thuần trong `src/lib/`**, tuyệt đối không nhúng phép tính tiền vào component `.tsx`. Component chỉ gọi hàm và hiển thị. State phức tạp tách ra `src/hooks/use*Controller.ts`.
+Keep all monetary formulas in pure functions in src/lib/. Components (.tsx) only call them and render
+results. Move complex state into src/hooks/use*Controller.ts.
 
----
+## Data and rate rules
 
-## 4. Bài học kỹ thuật xương máu (quy tắc vàng)
+- Check null, undefined and NaN explicitly. Never default a valid zero with ||. For example,
+  parseFloat('0') || 80 changes a restricted asset from 0% to 80% LTV.
+- Use todayIso() from utils.ts. UTC dates from toISOString().split('T')[0] lag Vietnam before 07:00,
+  affecting contract validity and rate resets.
+- Surface errors. Never drop fields to retry a failed save or silently regenerate a KUNN number.
+  Check the database and flag duplicates so staff can verify the original document.
+- Give each business value a dedicated column for queries and audits. Keep it out of Note.
+- Each KUNN uses either Ưu đãi (PreferentialRate, PreferentialPeriodMonths, PostPreferentialRate,
+  MarginRate) or Thông thường (BaseRate, MarginRate, NormalRate). Clear fields exclusive to the other mode.
+- Store PenaltySurcharge in percentage points (0.2 means 0.20%). Skip toPercent(). Calculate
+  applyRateFloor(BaseRate + MarginRate) + PenaltySurcharge.
+- Allow overlapping rate programs. Pick the latest applicable EffectiveFrom. Reject identical start dates only.
 
-**1. Không dùng `||` khi `0` là giá trị hợp lệ.** `parseFloat('0') || 80` cho ra `80`, biến tài sản "Hạn chế nhận TS" (LTV 0%) thành bậc cao nhất (80%). Luôn kiểm tra `null`/`undefined`/`NaN` tường minh; phân biệt `0` (số thật) và `null` (chưa khai).
+## Security and RLS
 
-**2. Cấm `toISOString().split('T')[0]` để lấy hôm nay.** `toISOString()` lấy giờ UTC → trước 07:00 sáng VN (UTC+7) trả về **ngày hôm qua**, tính sai mốc điều chỉnh lãi & hiệu lực HĐTD. Luôn dùng `todayIso()` (`utils.ts`).
+Require login and disable self-registration. Check src/lib/permissions.ts and references/security-database.md.
 
-**3. Không nuốt lỗi, không tự đoán ý.** Bắt lỗi rồi lưu sau khi xoá bớt trường → giao diện báo thành công trong khi mất dữ liệu. Không tự sinh lại số KUNN mà chưa kiểm DB — trùng số phải báo lỗi rõ để banker tra chứng từ.
+- master_admin (Admin) has full access, including customer assignment, transfer and permanent deletion,
+  account administration through admin-users and system configuration. Only this role passes is_admin().
+- user_admin (SRBO) reads department credit files via a dedicated SELECT policy. RLS blocks writes
+  to these files. No customer assignments. Allow department overview, report imports, KPI and staff
+  management. Check department scope with can_read_department_reports().
+- user (RBO) accesses assigned customers via Customers.OwnerId. Deposit-only accounts may work only
+  with assigned customers' deposits.
+- Combine UserModules (credit, deposit, rates, dispatch, storage, inventory, quiz, tools) with DisabledFeatures.
+  Felix uses gemini-proxy and the Antigravity bridge on machine A. Never read its key from the client or SystemSecrets.
+- The anon key is public. Enable RLS on every table and leave unused tables without policies.
+  See migrations 20261223194500 (P0) and 20261224093000 (P1). Never expose service_role to the client.
+- Generate IDs with database sequences. Clients see partial data, so max(Id)+1 is unsafe.
 
-**4. Không nhét dữ liệu nghiệp vụ vào `Note`.** Mỗi thông tin nghiệp vụ phải có cột riêng — nhét `Note` thì không truy vấn/kiểm toán được và trôi dạt khỏi cột thật.
-
-**5. Hai chế độ lãi suất loại trừ nhau.** Một KUNN chỉ thuộc **Ưu đãi** (`PreferentialRate`, `PreferentialPeriodMonths`, `PostPreferentialRate`, `MarginRate`) HOẶC **Thông thường** (`BaseRate`, `MarginRate`, `NormalRate`). Chọn chế độ này thì xoá hoàn toàn nhánh kia. Chi tiết: `references/rate-programs.md`.
-
-**6. Phụ trội điều kiện (`PenaltySurcharge`)** lưu theo **điểm phần trăm** (`0.2` = 0,20%), KHÔNG qua `toPercent()`. Công thức: `applyRateFloor(BaseRate + MarginRate) + PenaltySurcharge`.
-
-**7. Đóng HĐTD ≠ hết hiệu lực.** Đóng HĐTD chỉ dừng quyền giải ngân mới (`available = 0`), không xoá nợ; KUNN còn nợ vẫn trả theo lịch tới khi tất toán. Không đóng được HĐTD khi còn KUNN chưa tất toán (trigger CSDL). Chi tiết: `references/credit-limit-lifecycle.md`.
-
-**8. Nhóm nợ phải tính SỐNG.** Cột `LoanContracts.DebtGroup` lưu hay bị cũ. Dùng **`max(nhóm lưu, nhóm tự tính theo số ngày quá hạn)`**; có pg_cron cập nhật hàng ngày (chỉ nâng, không tự hạ). Chi tiết: `references/debt-classification.md`.
-
-**9. Chương trình lãi suất ĐƯỢC PHÉP chồng lấn ngày.** Resolver chọn bản `EffectiveFrom` mới nhất; chỉ chặn khi trùng ĐÚNG ngày bắt đầu. Chi tiết: `references/rate-programs.md`.
-
----
-
-## 5. Mô hình bảo mật & RLS (tóm tắt, chi tiết ở `references/security-database.md`)
-
-- Bắt buộc đăng nhập, **không tự đăng ký**. Ba vai trò: `master_admin` (Admin: toàn quyền, xem/sửa mọi KH, gán/chuyển KH, xóa vĩnh viễn KH, quản lý tài khoản qua Edge Function `admin-users` và cấu hình hệ thống), `user_admin` (SRBO: chỉ đọc hồ sơ tín dụng của phòng qua policy SELECT riêng và bị chặn ghi ở RLS, không nhận phân công KH, được xem Tổng quan phòng, nhập báo cáo tại Trung tâm báo cáo và quản lý KPI/nhân sự phòng), `user` (RBO: chỉ KH mình phụ trách qua `Customers.OwnerId`, hoặc tài khoản chỉ có module `deposit` chỉ thao tác phần tiền gửi của khách được giao). Ma trận quyền nằm ở `src/lib/permissions.ts`; trong CSDL `is_admin()` chỉ còn nhận `master_admin`, còn quyền phạm vi phòng dùng `can_read_department_reports()`.
-- Phân quyền theo 8 module ở `UserModules` (`credit`, `deposit`, `rates`, `dispatch`, `storage`, `inventory`, `quiz`, `tools`) kết hợp cờ tắt tính năng `DisabledFeatures`. Trợ lý Felix gọi qua Edge Function `gemini-proxy` nối cầu nối Antigravity trên máy A (không đọc khóa từ client hay `SystemSecrets`).
-- RLS bật **100% bảng**. Khoá `anon` công khai trên client nên RLS là lớp phòng thủ duy nhất. Bảng chưa dùng bật RLS **không kèm policy** (khoá mặc định). Các migration bảo mật gần nhất là `20261223194500` (P0) và `20261224093000` (P1).
-- **Sinh ID do CSDL** (sequence), không `max(Id)+1` phía client (client chỉ thấy phần dữ liệu của mình).
-- `service_role` key **tuyệt đối không** vào mã client.
-
----
-
-## 6. Thuật ngữ ngân hàng & Ký hiệu
+## Vietnamese banking glossary
 
 | Ký hiệu | Tên đầy đủ | Giải thích |
 | :--- | :--- | :--- |
@@ -147,19 +120,14 @@ supabase/migrations/  Script SQL migration chạy theo thứ tự
 | **COF** | Cost of Funds | Giá vốn nội bộ (FTP bán) Hội sở điều chuyển cho đơn vị. |
 | **MĐSDV / FBE** | Mã mục đích sử dụng vốn | Mã ngành + mục đích, khai trên Core Banking. |
 
----
+## Financial invariants
 
-## 7. Công thức & Quy chuẩn tài chính cốt lõi
-
-*(Chi tiết đầy đủ: `references/loan-math.md`, `references/collateral-ltv.md`, `references/debt-classification.md`.)*
-
-**Lãi Actual/365:** `Tiền lãi = Dư nợ đầu kỳ × Lãi suất năm × Số ngày thực tế trong kỳ / 365`. Số ngày là số ngày thực tế giữa hai mốc (không làm tròn 30) — lãi tháng 31 ngày cao hơn tháng 28 ngày dù dư nợ giảm.
-
-**Bất biến quan trọng nhất:** `Σ(Tiền gốc các kỳ) = Tổng số tiền vay giải ngân` — đúng ở **mọi** phương thức trả nợ (trả góp đều, gốc cuối kỳ, ân hạn, giải ngân theo tiến độ, trả trước hạn). Mọi test logic tiền phải kiểm bất biến này.
-
-**Làm tròn gốc:** làm tròn **LÊN** bước 10.000đ (`PRINCIPAL_ROUND_MODE`); kỳ cuối gánh phần lẻ để khớp tổng. Gốc cố định theo GNN dùng `MonthlyPrincipalAmount` (migration 36).
-
-**LTV theo loại tài sản** (chi tiết + hiệu lực định giá: `references/collateral-ltv.md`):
+- Actual/365 interest = opening balance × annual rate × actual days between dates / 365.
+  Never assume 30 days. A 31-day month can cost more than a 28-day month despite a declining balance.
+- Assert Σ(Tiền gốc các kỳ) = Tổng số tiền vay giải ngân in every monetary test, including equal
+  installments, bullet repayment, grace periods, staged disbursement and prepayment.
+- Round principal UP in VND 10,000 steps (PRINCIPAL_ROUND_MODE). Adjust the final installment for
+  the remainder. Use MonthlyPrincipalAmount for fixed GNN principal (migration 36).
 
 | Loại tài sản | LTV | Loại tài sản | LTV |
 | :--- | ---: | :--- | ---: |
@@ -170,31 +138,34 @@ supabase/migrations/  Script SQL migration chạy theo thứ tự
 | **Hạn chế nhận TS** | **0%** | Máy móc thiết bị | 60% |
 | | | Hàng hóa, Quyền tài sản | 50% |
 
-Chứng thư định giá chỉ tính hạn mức trong hiệu lực (6/12/24 tháng); hết hiệu lực → `usableCapacity` = 0. Lọc `CollateralIds` ("1,5,12") phải **tách theo dấu phẩy so từng phần tử**, không `LIKE '%1%'` (khớp nhầm `10`, `21`).
+Count only valid appraisals (6/12/24 months). Set usableCapacity to zero after expiry. Split
+CollateralIds such as "1,5,12" by comma and compare exact tokens. LIKE '%1%' also matches 10 and 21.
 
-**Phân nhóm nợ** (căn cứ số ngày quá hạn lớn nhất của kỳ chưa thanh toán): N1 <10 ngày; N2 10–90; N3 91–180; N4 181–360; N5 >360. **Đọc `references/debt-classification.md`**: dùng `max(nhóm lưu, nhóm auto)`, có cron cập nhật.
+Use the largest days overdue among unpaid installments. N1 <10, N2 10–90, N3 91–180, N4 181–360,
+N5 >360. Compute max(LoanContracts.DebtGroup, live group) because stored values may lag. Daily
+pg_cron only raises groups. See `references/debt-classification.md`.
 
----
+## Credit lifecycle
 
-## 8. Ba tầng hạn mức & Vòng đời khoản vay (chi tiết `references/credit-limit-lifecycle.md`)
+Phê duyệt HMTD → Hợp đồng tín dụng (HĐTD) → Giấy nhận nợ (KUNN)
 
-```
-Phê duyệt HMTD  →  Hợp đồng tín dụng (HĐTD)  →  Giấy nhận nợ (KUNN)
-```
+- Revolving working capital restores availability on repayment (available = granted − used).
+  HĐTD lasts 12–24 months, KUNN 3–12 months. Collect monthly interest and principal at KUNN maturity.
+  Expiry blocks new draws while outstanding KUNN continue on schedule. Closure sets available = 0
+  without erasing debt. A database trigger blocks closure while a KUNN remains unsettled.
+- Term loans combine HĐTD and KUNN for 60–360 months. Repayment does not replenish the limit.
+  Support staged disbursement and principal grace, then equal principal installments.
+- End schedules at maturity. Use reconcileScheduleRows on term changes to preserve repayment history.
+- Aggregate limits by original HĐTD prefix with coalesce(nullif("LoanAmount",0), "ContractAmount", 0).
+  Summing KUNN rows directly inflates the granted limit.
 
-1. **HMTD — vốn lưu động:** vay–trả–tự phục hồi (`available = granted − used`); HĐTD 12–24 tháng, KUNN 3–12 tháng; lãi trả hàng tháng, gốc trả cuối kỳ KUNN; HĐTD hết hạn thì không rút mới, KUNN còn lại thu hồi tới đáo hạn.
-2. **Cho vay từng lần:** HĐTD và KUNN gộp một, 60–360 tháng; không phục hồi khi trả gốc; hỗ trợ giải ngân theo tiến độ + ân hạn gốc; gốc trả đều sau ân hạn.
-3. **Chốt chặn đáo hạn:** dãy kỳ kết thúc tại ngày đáo hạn; đổi kỳ hạn dùng `reconcileScheduleRows` (không xoá trắng lịch cũ để giữ lịch sử thu nợ).
-4. **SQL thống kê hạn mức:** gom theo tiền tố HĐTD gốc, cộng mức bằng `coalesce(nullif("LoanAmount",0), "ContractAmount", 0)` — không cộng thẳng từng dòng KUNN (nhân ảo mức cấp).
+## Changing monetary logic
 
----
-
-## 9. Quy trình chuẩn khi sửa đổi logic tiền
-
-1. Đọc SKILL.md này + đúng file `references/` cho mảng đang làm.
-2. **Viết test trước** (Red-Green-Refactor), đặc biệt kiểm bất biến `Σ(gốc) = Tiền vay`.
-3. Cài logic tại `src/lib/` (hàm thuần), không nhúng phép tính vào `.tsx`.
-4. Test đúng phạm vi: `npx vitest related <tệp đã sửa> --run` (hoặc `npx vitest run --changed`), rồi `npm run build`. Chạy toàn bộ `npm test` chỉ khi sửa thứ dùng chung rộng (kiểu chung, cấu hình, tiện ích lõi, migration) hoặc người dùng yêu cầu.
-5. Nếu đổi CSDL: tạo migration trong `supabase/migrations/`, **áp migration trên Supabase TRƯỚC khi deploy code**.
-6. Kiểm chứng thực tế: file xuất, giao diện, phản hồi CSDL.
-7. Ghi một mục vào `docs/progress/YYYY-MM.md` theo khuôn tại `docs/progress/README.md` (`PROGRESS.md` cũ đã đóng băng, chỉ tra cứu); nếu quy tắc nghiệp vụ thay đổi, **cập nhật tệp `references/` tương ứng ở repo nguồn `agent-kit`** rồi commit ở đó, để tài liệu không trôi khỏi code.
+1. Read the relevant reference. Write a failing test including the principal invariant, implement and refactor.
+2. Run npx vitest related <changed files> --run or npx vitest run --changed, then npm run build.
+   Run npm test for shared types, configuration, core utilities, migrations or explicit requests.
+3. Apply database changes through supabase/migrations/ on Supabase before deploying dependent code.
+4. Verify actual exports, UI and database responses. Record progress in docs/progress/YYYY-MM.md
+   following docs/progress/README.md. The old PROGRESS.md is read-only.
+5. When business rules change, update the corresponding reference in the agent-kit source repo
+   and commit it there within the authorized scope.

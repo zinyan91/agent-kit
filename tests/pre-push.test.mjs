@@ -38,23 +38,23 @@ before(() => {
 
 after(() => fs.rmSync(goc, { recursive: true, force: true }));
 
-test('push sạch, không có package.json: qua (nhánh mới vẫn được quét)', () => {
+test('Allow clean new branches without package.json', () => {
   const lam = repoMoi('sach');
   commit(lam, 'a.txt', 'xin chao\n');
   const kq = push(lam, '-u', 'origin', 'main');
   assert.equal(kq.status, 0, kq.stderr);
 });
 
-test('nhánh mới có token: bị chặn', () => {
+test('Block tokens on new branches', () => {
   const lam = repoMoi('token-moi');
   commit(lam, 'a.ts', `const t = "${TOKEN_GIA}";\n`);
   const kq = push(lam, '-u', 'origin', 'main');
   assert.notEqual(kq.status, 0);
-  assert.match(kq.stderr, /CHẶN PUSH/);
+  assert.match(kq.stderr, /PUSH BLOCKED/);
   assert.match(kq.stderr, /GitHub token/);
 });
 
-test('nhánh đã có trên remote, commit sau thêm token: bị chặn', () => {
+test('Block newly committed tokens on existing branches', () => {
   const lam = repoMoi('token-cap-nhat');
   commit(lam, 'a.txt', 'sach\n');
   assert.equal(push(lam, '-u', 'origin', 'main').status, 0);
@@ -62,7 +62,7 @@ test('nhánh đã có trên remote, commit sau thêm token: bị chặn', () => 
   assert.notEqual(push(lam).status, 0);
 });
 
-test('token thêm rồi xoá ở commit sau vẫn bị chặn, vì còn trong lịch sử', () => {
+test('Block tokens still in history after removal', () => {
   const lam = repoMoi('token-lich-su');
   commit(lam, 'a.ts', `const t = "${TOKEN_GIA}";\n`);
   commit(lam, 'a.ts', 'const t = process.env.GH;\n');
@@ -75,7 +75,7 @@ test('dòng có secret-scan-ok: qua', () => {
   assert.equal(push(lam, '-u', 'origin', 'main').status, 0);
 });
 
-test('build fail: bị chặn; build pass: qua', () => {
+test('Require a passing build', () => {
   const lam = repoMoi('build');
   commit(lam, 'package.json', JSON.stringify({ scripts: { build: 'node -e "process.exit(1)"' } }));
   const hong = push(lam, '-u', 'origin', 'main');
@@ -85,7 +85,7 @@ test('build fail: bị chặn; build pass: qua', () => {
   assert.equal(push(lam, '-u', 'origin', 'main').status, 0);
 });
 
-test('không có build thì chạy check: check fail bị chặn, check pass thì qua', () => {
+test('Require a passing check when build is absent', () => {
   const lam = repoMoi('check');
   commit(lam, 'package.json', JSON.stringify({ scripts: { check: 'node -e "process.exit(1)"' } }));
   const hong = push(lam, '-u', 'origin', 'main');
@@ -95,7 +95,7 @@ test('không có build thì chạy check: check fail bị chặn, check pass th�
   assert.equal(push(lam, '-u', 'origin', 'main').status, 0);
 });
 
-test('có cả build lẫn check: chỉ chạy build', () => {
+test('Prefer build when both scripts exist', () => {
   const lam = repoMoi('build-va-check');
   commit(
     lam,
@@ -115,7 +115,7 @@ test('xoá nhánh trên remote: qua, không quét, không build', () => {
   assert.equal(push(lam, 'origin', '--delete', 'tam').status, 0);
 });
 
-test('hook pre-push cục bộ của repo vẫn được gọi tiếp', () => {
+test('Chain the local pre-push hook', () => {
   const lam = repoMoi('cuc-bo');
   commit(lam, 'a.txt', 'x\n');
   fs.writeFileSync(path.join(lam, '.git', 'hooks', 'pre-push'), '#!/bin/sh\necho "hook cuc bo tu choi" >&2\nexit 1\n');

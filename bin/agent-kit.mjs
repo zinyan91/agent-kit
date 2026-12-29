@@ -12,12 +12,12 @@ const dung = (thongDiep) => {
   process.exit(1);
 };
 
-if (Number(process.versions.node.split('.')[0]) < 18) dung(`cần Node 18 trở lên, máy đang có ${process.version}.`);
-if (spawnSync('git', ['--version'], { stdio: 'ignore' }).status !== 0) dung('không thấy lệnh git. Cài Git for Windows rồi chạy lại.');
+if (Number(process.versions.node.split('.')[0]) < 18) dung(`Node 18 or later required. Installed: ${process.version}.`);
+if (spawnSync('git', ['--version'], { stdio: 'ignore' }).status !== 0) dung('Git missing. Install Git for Windows and retry.');
 
 const chayGit = (...doiSo) => {
   const kq = spawnSync('git', doiSo, { stdio: 'inherit' });
-  if (kq.status !== 0) dung(`git ${doiSo.join(' ')} thất bại (mã ${kq.status}). Kiểm tra đăng nhập GitHub (gh auth login) và mạng.`);
+  if (kq.status !== 0) dung(`git ${doiSo.join(' ')} failed (exit code ${kq.status}). Check GitHub authentication (gh auth login) and network connectivity.`);
 };
 
 let trang = null;
@@ -26,14 +26,14 @@ try {
 } catch {}
 
 if (!trang) {
-  console.log(`[agent-kit] tải kit về ${nhaKit}`);
+  console.log(`[agent-kit] cloning into ${nhaKit}`);
   chayGit('clone', '--depth', '1', URL_KIT, nhaKit);
 } else if (trang.isSymbolicLink()) {
-  console.log(`[agent-kit] ${nhaKit} là junction (máy nguồn), không kéo bản mới`);
+  console.log(`[agent-kit] ${nhaKit} is a source junction, skipping pull`);
 } else if (fs.existsSync(path.join(nhaKit, '.git'))) {
-  console.log(`[agent-kit] cập nhật ${nhaKit}`);
+  console.log(`[agent-kit] updating ${nhaKit}`);
   chayGit('-C', nhaKit, 'pull', '--ff-only');
-} else dung(`${nhaKit} đã có nhưng không phải bản clone của kit. Đổi tên hoặc xoá nó rồi chạy lại.`);
+} else dung(`${nhaKit} exists but is not a kit clone. Rename or remove it before retrying.`);
 
 const kq = spawnSync(process.execPath, [path.join(nhaKit, 'install.mjs'), ...process.argv.slice(2)], { stdio: 'inherit' });
 process.exit(kq.status ?? 1);

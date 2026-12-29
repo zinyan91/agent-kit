@@ -16,7 +16,7 @@ export function timLenhHuy(sql) {
     .toUpperCase();
   const thay = LENH_HUY.filter((l) => l.re.test(gon)).map((l) => l.ten);
   if (gon.split(';').some((cau) => /\bDELETE\s+FROM\b/.test(cau) && !/\bWHERE\b/.test(cau))) {
-    thay.push('DELETE FROM không có WHERE');
+    thay.push('DELETE FROM without WHERE');
   }
   return thay;
 }

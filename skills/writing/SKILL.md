@@ -4,16 +4,18 @@ description: >-
   Use when reviewing or rewriting final human-facing prose (README, user docs, commit messages, PR
   descriptions, long UI copy, reports, letters) in Vietnamese or English to remove AI-sounding
   patterns without changing facts. Do NOT use when writing technical specs or plans (docs/specs/,
-  docs/plans/), editing code, tweaking short UI labels during a bugfix, or writing normal chat replies.
+  docs/plans/), editing code, tweaking short UI labels, file conversion, layout alone or normal chat.
 license: MIT
 ---
 
 # Writing
 
+Review changed prose once before rendering it in any format. Reuse approved wording across
+outputs. Leave calculations, legal verification and file generation to the relevant specialist.
+
 Rewrite AI-sounding text so it reads like the writer. Keep what it says. Do not make anything up.
 
-For Vietnamese text, also read `references/vietnamese.md`: it adds the patterns that only Vietnamese has
-(mostly English calques). Everything below still applies.
+For Vietnamese prose, apply the Vietnamese section below alongside the general checks.
 
 ## Why AI text sounds the way it does
 
@@ -169,3 +171,49 @@ first-person choice the writer can explain, a genuine aside or self-correction.
 
 Rewritten and condensed from [blader/humanizer](https://github.com/blader/humanizer) v3.1.0 (MIT, see
 `LICENSE`), which draws on Wikipedia's "Signs of AI writing" (WikiProject AI Cleanup).
+
+## Vietnamese prose
+
+Mark, rewrite, read aloud and recheck. Apply §§1, 2, 6, 8 and 19 especially. Keep the writer's voice.
+
+- Start with the first fact. Cut scene setting (“Trong bối cảnh…”, “Trong thế giới… đầy biến động”),
+  empty emphasis (“Điều đáng chú ý là”, “Cần lưu ý rằng”, “Điều quan trọng nhất là”), redundant
+  endings (“Tóm lại”, “Có thể nói”, “Đây chính là chìa khoá…”) and rhetorical self-questions.
+- Replace “không chỉ … mà còn …” with the actual outcome. Review clusters of two or more of these
+  phrases per paragraph. A single occurrence alone proves nothing.
+
+> đóng vai trò quan trọng/then chốt, không thể phủ nhận, vô cùng, đáng kể, toàn diện, vượt trội, tối ưu hoá, nâng tầm, nâng cao trải nghiệm, mang lại giá trị, giải pháp, hành trình, khám phá, bứt phá, đột phá, hiện đại, chuyên nghiệp, linh hoạt, mạnh mẽ, liền mạch, hệ sinh thái, góp phần, thúc đẩy
+
+Prefer a verified detail such as “bảng gốc–lãi in vừa một trang A4” over “giao diện hiện đại, chuyên nghiệp”.
+
+| English calque | Natural Vietnamese |
+| --- | --- |
+| Việc thực hiện kiểm tra sẽ giúp đảm bảo sự chính xác. | Kiểm tra để số liệu đúng. |
+| tiến hành cập nhật, thực hiện việc xoá | cập nhật, xoá |
+| xử lý một cách hiệu quả | Drop “một cách” or specify the effect. |
+| Dữ liệu được lưu trữ bởi hệ thống. | Hệ thống lưu dữ liệu. |
+| Nó cho phép người dùng … | Name the object or omit the subject. |
+| đối với vấn đề về việc … | Rewrite the entire sentence. |
+| Bạn có thể nhấn nút Lưu để … | Nhấn Lưu. |
+| Hãy cùng chúng ta tìm hiểu … | Drop the forced familiarity. |
+
+Use sentence case (“Quy trình giải ngân”) and capitalize proper names. Match source diacritics
+(hoá/hóa, thuỷ/thủy) consistently. Replace em dashes with punctuation or sentence breaks unless
+the author's samples use them. Avoid needless bold labels, business-document emoji and bullets
+for connected thoughts joined by “vì”, “nên” or “nhưng”. Remove chat framing from final documents.
+
+> Chắc chắn rồi!, Dưới đây là …, Hy vọng điều này hữu ích, Nếu bạn cần thêm …, Câu hỏi rất hay!, Tôi rất vui được …
+
+Preserve official and banking formulas under Nghị định 30/2020/NĐ-CP and in submissions and
+appraisals (“Căn cứ …”, “Xét đề nghị của …”, “Kính trình …”). Edit only the body. Replace vague
+assessments with figures from the file. When evidence is missing, simplify or ask. Never invent facts.
+
+Before
+
+> Trong bối cảnh ngân hàng số phát triển mạnh mẽ, việc quản lý khách hàng đóng vai trò vô cùng quan trọng. Hệ thống không chỉ giúp tiết kiệm thời gian mà còn nâng cao trải nghiệm người dùng một cách toàn diện — mang lại giá trị vượt trội cho cán bộ tín dụng.
+
+After, only if the source confirms what the system consolidates
+
+> Hệ thống gom hồ sơ, tài sản bảo đảm và lịch trả nợ của từng khách hàng vào một chỗ, nên cán bộ tín dụng tra một nơi thay vì nhiều nơi.
+
+Do not claim “thay ba tệp Excel” without a source or user confirmation.

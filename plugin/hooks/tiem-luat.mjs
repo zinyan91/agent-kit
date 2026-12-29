@@ -9,14 +9,14 @@ const tenMay = (process.env.AGENT_KIT_TEN_MAY || os.hostname()).toUpperCase();
 
 if (!fs.existsSync(thuMucLuat)) {
   process.stdout.write(
-    `[agent-kit] Không tìm thấy ${thuMucLuat} — luật chung KHÔNG được nạp. ` +
-      'Chạy `npx -y github:zinyan91/agent-kit` (máy dùng) hoặc `node <kit>/install.mjs` (máy nguồn).\n',
+    `[agent-kit] Missing ${thuMucLuat} — shared rules NOT loaded. ` +
+      'Run `npx -y github:zinyan91/agent-kit` (client) or `node <kit>/install.mjs` (source).\n',
   );
   process.exit(0);
 }
 
 process.stdout.write(
-  `# Luật chung (agent-kit — nguồn: ${thuMucLuat}, máy ${tenMay})\n\n` +
-    'Áp dụng cho mọi repo. Luật riêng của repo (CLAUDE.md / AGENTS.md) bổ sung, và thắng khi mâu thuẫn.\n\n' +
+  `# Shared rules (agent-kit — source: ${thuMucLuat}, host ${tenMay})\n\n` +
+    'Applies across repositories. Local AGENTS.md or CLAUDE.md rules supplement these and take precedence in conflicts.\n\n' +
     `${ghepLuat(docLuatChoMay(thuMucLuat, tenMay))}\n`,
 );

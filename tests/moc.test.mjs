@@ -2,31 +2,31 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { thayVungMoc, layVungMoc, MOC_DAU, MOC_CUOI } from '../lib/moc.mjs';
 
-test('chưa có mốc thì nối vùng vào cuối, giữ nội dung cũ', () => {
+test('Append a managed block without losing existing text', () => {
   const kq = thayVungMoc('Luật riêng của tôi\n', 'A');
   assert.equal(kq, `Luật riêng của tôi\n\n${MOC_DAU}\nA\n${MOC_CUOI}\n`);
 });
 
-test('tệp rỗng thì chỉ có vùng mốc', () => {
+test('Write only the managed block in empty files', () => {
   assert.equal(thayVungMoc('', 'A'), `${MOC_DAU}\nA\n${MOC_CUOI}\n`);
 });
 
-test('đã có mốc thì chỉ thay phần giữa, giữ trước và sau', () => {
+test('Replace only the marked region', () => {
   const cu = `đầu\n${MOC_DAU}\ncũ\n${MOC_CUOI}\ncuối\n`;
   assert.equal(thayVungMoc(cu, 'mới'), `đầu\n${MOC_DAU}\nmới\n${MOC_CUOI}\ncuối\n`);
 });
 
-test('chạy hai lần cho kết quả như một lần', () => {
+test('Produce identical output on repeated runs', () => {
   const mot = thayVungMoc('x\n', 'B');
   assert.equal(thayVungMoc(mot, 'B'), mot);
 });
 
-test('đọc lại được nội dung vùng mốc', () => {
+test('Read back the marked content', () => {
   assert.equal(layVungMoc(thayVungMoc('x', 'nội dung\nhai dòng')), 'nội dung\nhai dòng');
   assert.equal(layVungMoc('không có mốc'), null);
 });
 
-test('chuẩn hoá CRLF khi so', () => {
+test('Normalize CRLF for comparison', () => {
   const cu = `a\r\n${MOC_DAU}\r\ncũ\r\n${MOC_CUOI}\r\n`;
   assert.equal(layVungMoc(cu), 'cũ');
 });

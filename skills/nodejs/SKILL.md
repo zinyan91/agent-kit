@@ -2,11 +2,16 @@
 name: nodejs
 description: >-
   Use when directly writing, changing, or reviewing Node.js or TypeScript backend code, route
-  handlers, server actions, CLIs, or scripts. Do NOT use when writing high-level specs or plans,
-  or when the task is purely Postgres/Supabase SQL or RLS debugging.
+  handlers, server actions, CLIs, or scripts. Do NOT use for high-level specs or plans,
+  frontend-only TypeScript, SDK-only Supabase configuration, or pure SQL/RLS debugging.
 ---
 
 # Node.js
+
+Use this instead of `nodejs-best-practices`. A route that reads an existing table stays here.
+For a separate SQL or policy change use `postgres` only for that change. For Supabase SDK session
+handling use `supabase` if available. Reuse the same integration test across layers when it covers
+both the server response and the access boundary.
 
 Decide for this project, not by habit. When the repo already chose a framework, runtime or library,
 follow it; this skill is for the choices it has not made yet.

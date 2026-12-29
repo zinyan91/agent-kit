@@ -30,7 +30,7 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/chan-sql-huy.mjs\"",
             "timeout": 15,
-            "statusMessage": "Kiểm tra SQL huỷ dữ liệu..."
+            "statusMessage": "Checking for destructive SQL..."
           }
         ]
       },

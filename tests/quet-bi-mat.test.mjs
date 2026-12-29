@@ -18,41 +18,41 @@ const MAU = {
 const diff = (...dong) => ['+++ b/tep.ts', ...dong.map((d) => `+${d}`)].join('\n');
 
 for (const [ten, giaTri] of Object.entries(MAU)) {
-  test(`bắt ${ten}`, () => {
+  test(`Detect ${ten}`, () => {
     assert.equal(quetDongThem(diff(`const x = "${giaTri}";`)).length, 1);
   });
 }
 
-test('bắt fallback chuỗi cứng cho biến bí mật', () => {
+test('Detect hardcoded string fallbacks for secrets', () => {
   assert.equal(quetDongThem(diff(`const s = ${ENV}JWT_SECRET || 'abc';`)).length, 1);
 });
 
-test('bắt fallback là tên hằng', () => {
+test('Detect constant fallbacks', () => {
   assert.equal(quetDongThem(diff(`const s = ${ENV}API_TOKEN || MAC_DINH;`)).length, 1);
 });
 
-test('bắt hằng bí mật khai báo cứng', () => {
+test('Detect hardcoded secret constants', () => {
   assert.equal(quetDongThem(diff(`const HF_TOKEN = '${lap('q', 20)}';`)).length, 1);
 });
 
-test('dòng có dấu bỏ qua thì cho qua', () => {
+test('Honor line exemptions', () => {
   assert.equal(quetDongThem(diff(`const x = "${MAU.github}"; // ${DAU_BO_QUA}`)).length, 0);
 });
 
-test('anon key Supabase công khai được miễn', () => {
+test('Exempt public Supabase anon keys', () => {
   assert.equal(quetDongThem(diff(`NEXT_PUBLIC_SUPABASE_ANON_KEY=${MAU.jwt}`)).length, 0);
 });
 
-test('chỉ quét dòng thêm, bỏ qua dòng xoá và dòng ngữ cảnh', () => {
+test('Scan added lines only', () => {
   const d = ['+++ b/a', `-${MAU.github}`, ` ${MAU.github}`, '+binh thuong'].join('\n');
   assert.equal(quetDongThem(d).length, 0);
 });
 
-test('không nhầm tiêu đề +++ là dòng thêm', () => {
+test('Ignore +++ headers', () => {
   assert.equal(quetDongThem(`+++ b/${MAU.github}`).length, 0);
 });
 
-test('trả về tên quy tắc và dòng đã cắt gọn', () => {
+test('Return the rule name and shortened line', () => {
   const [kq] = quetDongThem(diff(`x = "${MAU.github}"`));
   assert.equal(kq.quyTac, 'GitHub token');
   assert.ok(kq.dong.length <= 110);

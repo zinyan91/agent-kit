@@ -12,7 +12,7 @@ const stdin = fs.readFileSync(0, 'utf8');
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
 
 function chan(thongDiep) {
-  process.stderr.write(`\n[agent-kit] CHẶN PUSH — ${thongDiep}\n\n`);
+  process.stderr.write(`\n[agent-kit] PUSH BLOCKED — ${thongDiep}\n\n`);
   process.exit(1);
 }
 
@@ -36,15 +36,15 @@ function quetBiMat(refs) {
   );
   if (!phatHien.length) return;
   chan(
-    `${phatHien.length} dòng đáng ngờ trong các commit sắp push:\n` +
+    `${phatHien.length} suspicious line(s) in outgoing commits:\n` +
       phatHien.slice(0, 10).map((p) => `  [${p.quyTac}] ${p.dong}`).join('\n') +
-      `\n\nChuyển giá trị sang biến môi trường; thiếu biến thì ném lỗi, không fallback chuỗi cứng.\n` +
-      `Bí mật đã nằm trong commit thì phải viết lại commit đó (rebase/amend), sửa ở commit sau vẫn còn trong lịch sử.\n` +
-      `Chắc chắn an toàn: thêm "${DAU_BO_QUA}" vào cuối đúng dòng đó.`,
+      `\n\nMove secrets to environment variables. Throw on missing values and avoid hardcoded defaults.\n` +
+      `Amend or rebase the affected commit. A later fix leaves the secret in history.\n` +
+      `For verified false positives only, append "${DAU_BO_QUA}" to that line.`,
   );
 }
 
-// Repo JS thuần (felix-api) cố ý không có `build`: có script đó là Vercel tự chạy và deploy fail.
+// Plain JS projects such as felix-api can intentionally omit the build script to avoid automatic builds.
 const SCRIPT_KIEM = ['build', 'check'];
 
 function kiemMa(goc) {
@@ -58,13 +58,13 @@ function kiemMa(goc) {
   }
   const script = SCRIPT_KIEM.find((ten) => goi.scripts?.[ten]);
   if (!script) return;
-  process.stderr.write(`[agent-kit] npm run ${script} trước khi push...\n`);
+  process.stderr.write(`[agent-kit] npm run ${script} before push...\n`);
   const kq = spawnSync('npm', ['run', script], { cwd: goc, encoding: 'utf8', shell: true, maxBuffer: 512 * 1024 * 1024 });
   if (kq.status === 0) return;
   const duoi = `${kq.stdout ?? ''}${kq.stderr ?? ''}`.trim().split('\n').slice(-25).join('\n');
   chan(
-    `\`npm run ${script}\` FAIL. Lỗi cục bộ thì bản deploy cũng hỏng; Vercel giữ bản cũ trong im lặng.\n\n` +
-      `25 dòng cuối:\n${duoi}`,
+    `\`npm run ${script}\` FAIL. Fix local failures before deploying. Vercel may keep serving the previous release.\n\n` +
+      `Last 25 lines:\n${duoi}`,
   );
 }
 

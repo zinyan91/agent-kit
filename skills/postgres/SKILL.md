@@ -3,10 +3,15 @@ name: postgres
 description: >-
   Use before directly writing, editing, or diagnosing Postgres/Supabase SQL, schemas, migrations,
   RLS policies, indexes, functions, triggers, queues, locks, or slow queries and connection pools.
-  Do NOT use when brainstorming high-level ideas or writing plans before touching SQL or schema.
+  Do NOT use for planning, client-only Supabase Auth, Storage or SDK changes without SQL or policies.
 ---
 
 # Postgres
+
+Use this instead of `supabase-postgres-best-practices`, including for Supabase migrations.
+For denied access, distinguish a failed session from missing grants and row filtering. Check
+permissions with the affected role and a denied case. A privileged service connection alone
+cannot validate RLS. Only consult `supabase` for a separate product or SDK question.
 
 Rules in rough order of impact. Each is short; the SQL shows the wrong and the right form. For anything
 destructive, the data-safety rule wins: back up first and ask the user (see "Migrations").

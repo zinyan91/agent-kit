@@ -1,118 +1,90 @@
 # agent-kit
 
-Nguồn thật duy nhất cho **skill, hook, luật** dùng chung ở mọi repo, cho cả Claude Code, Codex và
-Antigravity. Sửa ở đây, không sửa bản trong từng repo hay từng công cụ.
+Version 1.3.0
 
-Có hai vai máy:
+Edit shared skills, rules and hooks here. Claude Code, Codex and Antigravity use the same source.
+Write instructions in English and reply in the user's language. Preserve exact wording for banking definitions, legal terms, examples, UI labels and errors when translation could change the meaning.
 
-| | Máy nguồn | Máy dùng |
+| | Source machine | Client machine |
 |---|---|---|
-| Kit nằm ở | `D:\agent-kit`, nơi sửa và commit | `%USERPROFILE%\.agent-kit`, bản clone chỉ đọc |
-| `%USERPROFILE%\.agent-kit` | junction trỏ về `D:\agent-kit` | chính là bản clone |
-| Cập nhật | sửa là có hiệu lực ở phiên sau | tự kéo bản mới khi mở Claude, tối đa 6 giờ một lần |
+| Working copy | `D:\agent-kit` for edits and commits | Read-only clone in `%USERPROFILE%\.agent-kit` |
+| `~/.agent-kit` | Junction to the working copy | Clone directory |
+| Updates | Linked skills refresh next session. Regenerate installed rules after edits. | Claude checks for updates on startup at most once every six hours. |
 
-## Cài lên máy khác (máy dùng)
+## Install on a client machine
 
-Cần: Windows, Node 18 trở lên, Git, và đã đăng nhập GitHub có quyền đọc repo này (repo private; chạy
-`gh auth login` hoặc đăng nhập qua Git Credential Manager). Máy có phần mềm quét HTTPS (như Kaspersky)
-thì đặt `NODE_OPTIONS=--use-system-ca` trước.
+Use Windows, Node 18 or later, Git and an account with read access to this private GitHub repository. Sign in with `gh auth login` or Git Credential Manager. If local software inspects HTTPS, use `NODE_OPTIONS=--use-system-ca` on supported Node versions.
 
 ```powershell
 npx -y github:zinyan91/agent-kit
 ```
 
-Lệnh này tải kit về `%USERPROFILE%\.agent-kit`, nối skill cho ba công cụ, nạp luật, đặt git hook và cài
-plugin Claude (nếu máy có lệnh `claude`). Trình cài hỏi có thêm nhóm skill riêng (`tin-dung`,
-`document-formatting`) và Superpowers khi chạy trong terminal tương tác. Lệnh sau chọn bộ skill chung:
+This clones the kit, links skills, installs rules and Git hooks, and sets up the Claude plugin if the CLI is present. For common skills only, run `npx -y github:zinyan91/agent-kit --chi-chung`. Rerun npx to update machines that never start Claude. Failed updates surface the original error in the next Claude session and leave the clone intact.
 
-```powershell
-npx -y github:zinyan91/agent-kit --chi-chung
-```
+The optional UI inspection scripts require Node 22 and Chrome or Edge. You can still read the skill without them.
 
-Lựa chọn nhóm được nhớ trong `%USERPROFILE%\.agent-kit-may.json`: tự cập nhật và các lần chạy lại lệnh
-`npx` không cờ đều giữ nó. Muốn cài lại cả hai nhóm thì thêm `--ca-hai`. Máy chỉ dùng Codex hay Antigravity (không mở Claude) thì chạy lại lệnh `npx` để lấy bản mới. Lần tự cập nhật nào
-lỗi thì phiên Claude sau sẽ báo kèm nguyên văn lỗi; kit không tự reset bản clone.
+## Installation choices
 
-Script của skill `ui-design` cần thêm Node 22 và Chrome hoặc Edge; thiếu thì skill vẫn đọc được.
+In chat, ask only for missing choices and pass both flags to npx or install.mjs. In an interactive terminal, press Enter to accept each default. A new installation skips both optional groups by default.
 
-## Máy nguồn
+| Choice | Include | Skip | Persistence |
+|---|---|---|---|
+| Private skills (`tin-dung` and `document-formatting`) | `--ca-hai` | `--chi-chung` | Saved in `%USERPROFILE%\.agent-kit-may.json` and reused on updates |
+| Superpowers | `--superpowers` | `--bo-superpowers` | Current run only. Background updates skip it. |
+
+The installer uses the official Claude Code and Codex marketplaces and the Superpowers repository via `agy` for Antigravity. It reports missing CLIs and skips those tools. Codex App users can install from Plugins. Each tool manages updates and removal. See the [Superpowers installation guide](https://github.com/obra/superpowers#installation).
+
+## Maintain the source machine
 
 ```powershell
 node D:\agent-kit\install.mjs
 node D:\agent-kit\install.mjs --kiem
 ```
 
-`install.mjs` không cần quyền admin và chạy lại bao nhiêu lần cũng được. Nó **không ghi đè** thứ gì không
-do nó tạo: gặp xung đột thì dừng và báo. Bản cũ nó thay thế được lưu ở `%TEMP%\agent-kit-luu\`.
+The installer runs without administrator privileges. It preserves unmanaged files, reports conflicts and saves replaced copies in `%TEMP%\agent-kit-luu\`. Rerunning with the same choices is safe. Clients receive only pushed changes.
 
-| Lệnh | Việc |
+| Command | Effect |
 |---|---|
-| `node install.mjs` | Nối mọi thứ: junction skill, luật cho Codex và Antigravity, git hook, `~/.agent-kit`, plugin Claude |
-| `node install.mjs --chi-chung` / `--ca-hai` | Như trên, bỏ hoặc lấy lại nhóm skill riêng; lựa chọn được nhớ cho các lần sau |
-| `node install.mjs --superpowers` | Cài thêm plugin Superpowers chính thức cho các công cụ có CLI trong PATH |
-| `node install.mjs --kiem` | Chỉ đọc; báo chỗ đứt, luật cũ, hook chưa đặt, plugin chưa bật, luật vượt 200 dòng |
-| `node install.mjs --go` | Gỡ mọi thứ kit đã tạo (giữ `~/.agent-kit`) |
-| `npm test` | Test toàn bộ, không đụng máy thật |
+| `node install.mjs` | Link the kit and skills, refresh rules, configure Git hooks and install the Claude plugin |
+| `node install.mjs --kiem` | Check links, stale rules, hooks, plugin status and the 200-line budget without changing anything |
+| `node install.mjs --go` | Remove kit-managed integrations and keep `~/.agent-kit` |
+| `npm test` | Run the full suite in isolated test environments |
 
-Máy dùng chỉ nhận những gì đã push. Sửa xong ở đây thì commit và `git push`.
+## Choose skills by task
 
-Khi cài trên máy mới, cả hai lựa chọn đều mặc định bỏ qua. Với nhóm skill riêng (`tin-dung`,
-`document-formatting`), nhấn Enter giữ lựa chọn đã lưu nếu từng cài kit. Superpowers được chọn theo từng
-lần chạy.
+Before writing or changing code, always use `superpowers:writing-plans` to create or update the implementation plan in `docs/plans/`. Include the files to change, implementation steps and verification commands. Install Superpowers on tools used for coding.
 
-Khi người dùng nhờ cài kit trong chat Codex, Claude Code hoặc Antigravity, agent hỏi ngay trong chat
-những lựa chọn người dùng chưa nêu. Sau khi người dùng trả lời, truyền cả hai cờ tương ứng để trình
-cài không hỏi lại: `--ca-hai` hoặc `--chi-chung` cho nhóm skill riêng, `--superpowers` hoặc
-`--bo-superpowers` cho Superpowers. Cả `npx` và `install.mjs` nhận các cờ này. Cập nhật nền giữ
-lựa chọn nhóm skill đã lưu và bỏ qua Superpowers.
+Immediately after each code addition or edit, update progress in the same Markdown plan. List the files changed, summarize the change and identify the next step. Mark pending checks as pending and record their results when available.
 
-Khi dùng kèm Superpowers, luật trong `rules/00-cach-lam-viec.md` quy định thứ tự ưu tiên (yêu cầu người
-dùng > luật riêng repo > luật chung kit > skill) và phân pha gọi skill: pha brainstorm và viết kế hoạch
-(`docs/specs/`, `docs/plans/`) chỉ nạp skill quy trình, không kéo skill thực thi như `ui-design` hay
-`postgres` lên khi chưa viết mã.
+Follow [the shared rules](rules/00-cach-lam-viec.md). User instructions take priority over repository rules, then kit rules, then skills. During brainstorming and planning, load only the relevant process skills. Save implementation skills for implementation.
 
-Trình cài dùng marketplace chính thức của Claude Code và Codex,
-còn Antigravity dùng plugin từ repo Superpowers qua `agy`. Nếu thiếu CLI, trình cài báo bỏ qua
-công cụ đó. Nếu chỉ dùng Codex App, có thể cài từ mục Plugins trong app.
-Việc cập nhật và gỡ Superpowers do từng công cụ quản lý.
-[Hướng dẫn chính thức của Superpowers](https://github.com/obra/superpowers#installation).
+- Use `ui-design` for screens, including Tailwind and shadcn projects. Consult its embedded ui-ux-pro-max catalog only for gaps. Use `ui-styling` for library setup or migration and `design-system` for shared tokens or specifications. Disable duplicate skills by path in Codex to preserve other tools' copies.
+- Use one primary skill per part. Use `nodejs` for API code, `postgres` for SQL or RLS, and `supabase` for SDK, authentication, Storage or Realtime. Avoid duplicate best-practices skills. Use `codex-with-chatgpt` only for explicit C2C requests.
+- In CustomerManager, use `tin-dung` for business rules and `document-formatting` for print layout. Review changed prose once with `writing`, including its Vietnamese section when relevant. Preserve content during conversion. Choose one output tool or use live Excel for an open workbook.
 
-## Mỗi công cụ nhận gì
+## Tool integration
 
-| | Skill | Luật | Hook |
+| Tool | Skill junction | Rules | Hooks |
 |---|---|---|---|
-| Claude Code | junction `~/.claude/skills/<tên>` | plugin tiêm luật lúc mở phiên | plugin + git hook |
-| Codex | junction `~/.codex/skills/<tên>` | ghép vào `~/.codex/AGENTS.md` (vùng mốc) | git hook |
-| Antigravity | junction `~/.gemini/config/skills/<tên>` | thư mục `~/.gemini/config/rules` do kit sinh (có tệp `.agent-kit`) | git hook |
+| Claude Code | `~/.claude/skills/<name>` | Plugin loads rules at session start | Plugin and Git |
+| Codex | `~/.codex/skills/<name>` | Managed block in `~/.codex/AGENTS.md` | Git |
+| Antigravity | `~/.gemini/config/skills/<name>` | Generated `~/.gemini/config/rules` with a .agent-kit marker | Git |
 
-## Thêm skill
+## Add a skill or rule
 
-Tạo `skills/<tên>/SKILL.md` (frontmatter `name` trùng tên thư mục, dạng kebab-case), rồi `node install.mjs`.
-Chỉ muốn vào vài công cụ: khai trong `kit.json` → `chiVao`. Skill riêng tư: thêm tên vào `kit.json` →
-`nhomRieng`. Dựa trên skill bên thứ ba: đọc hết bản gốc, viết lại cho kit, ghi nguồn vào `NGUON.md`.
-Xoá một skill khỏi `skills/` thì lần cài sau tự gỡ junction của nó.
+Create `skills/<name>/SKILL.md` with a kebab-case frontmatter name matching its directory. In `kit.json`, use `chiVao` to restrict tools and `nhomRieng` for private skills. Read third-party sources in full, adapt them and record attribution in [NGUON.md](NGUON.md). Run `node install.mjs` to link new skills and remove obsolete junctions.
 
-## Sửa luật
+Keep `trigger: always_on` in rule frontmatter. Shared rules live in `rules/*.md`. Machine rules live in `rules/may/<HOSTNAME>.md` and require an exact uppercase hostname match. Other machines receive shared rules only. Keep the combined rules within 200 lines. Claude loads changes next session. Refresh Codex and Antigravity with the installer or a client update.
 
-- `rules/*.md`: luật chung cho mọi máy. Giữ frontmatter `trigger: always_on` (Antigravity cần nó).
-- `rules/may/<TÊN-MÁY>.md`: luật riêng của một máy (đường dẫn repo, bẫy môi trường), tên tệp là tên máy
-  viết hoa (`hostname`). Máy nguồn hiện là `JINGYUE`. Máy không có tệp riêng chỉ nhận luật chung.
+## Hooks and plugin updates
 
-Claude thấy luật mới ở phiên sau. Codex và Antigravity cần chạy lại `node install.mjs` (máy dùng: tự
-động khi mở Claude). Tổng luật của một máy ≤ 200 dòng.
+The global Git hooks path points to `git-hooks/`. The pre-push hook scans outgoing commits for secrets and runs `npm run build` or, when absent, `npm run check` if available. Append `secret-scan-ok` only to a verified false-positive line. The hook also calls the repository's own .git/hooks/pre-push. A local core.hooksPath override such as Husky takes precedence.
 
-## Hook
+The Claude plugin loads rules, updates client clones and blocks destructive MCP SQL, Git hook bypasses and hooksPath changes. It locates the kit through AGENT_KIT_DIR or ~/.agent-kit. When changing plugin scripts, bump both plugin/.claude-plugin/plugin.json and .claude-plugin/marketplace.json. Client machines update on version changes. On the source machine run the following commands.
 
-- `git-hooks/pre-push`, đặt bằng `git config --global core.hooksPath`, chạy ở **mọi** repo: quét bí mật
-  trong các commit sắp push, rồi `npm run build` nếu repo có script `build` (không có thì `npm run check`
-  nếu có). Thoát hiểm cho một dòng:
-  thêm `secret-scan-ok` vào cuối dòng. Hook `.git/hooks/pre-push` riêng của repo vẫn được gọi tiếp.
-  Repo tự đặt `core.hooksPath` cục bộ (husky…) sẽ **không** chạy hook này.
-- Plugin Claude: tiêm luật, tự cập nhật kit ở máy dùng, chặn SQL huỷ dữ liệu qua MCP, chặn
-  `git push --no-verify` và đổi `core.hooksPath`.
-- Plugin tìm kit ở `AGENT_KIT_DIR`, nếu không có thì `~/.agent-kit`. Sửa script trong `plugin/` thì phải
-  tăng `version` ở `plugin/.claude-plugin/plugin.json` và `.claude-plugin/marketplace.json`. Máy dùng tự
-  cập nhật plugin khi version đổi; máy nguồn chạy
-  `claude plugin marketplace update agent-kit` rồi `claude plugin update agent-kit@agent-kit`.
+```powershell
+claude plugin marketplace update agent-kit
+claude plugin update agent-kit@agent-kit
+```
 
-Thiết kế: [`docs/specs/`](docs/specs/). Kế hoạch: [`docs/plans/`](docs/plans/).
+See [design records](docs/specs/) and [implementation plans](docs/plans/).

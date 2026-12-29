@@ -18,8 +18,8 @@ if (cach) {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          `CHẶN: ${cach} vượt qua git hook kiểm tra trước khi push (quét bí mật + build). ` +
-          'Hook chặn thì sửa nguyên nhân nó báo, không né. Người dùng muốn bỏ qua thì tự chạy lệnh.',
+          `BLOCKED: ${cach} bypasses pre-push checks (secret scan and build). ` +
+          'Resolve the reported problem. Only the user may bypass this hook manually.',
       },
     }),
   );

@@ -4,27 +4,27 @@ const TEN_BI_MAT = '(SECRET|TOKEN|PASSWORD|SALT|PRIVATE|APIKEY|API_KEY)';
 
 export const QUY_TAC = [
   {
-    ten: 'JSON Web Token / khoá Supabase',
+    ten: 'JSON Web Token / Supabase key',
     re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
     mien: (dong) => /NEXT_PUBLIC_SUPABASE_(ANON|PUBLISHABLE)_KEY/.test(dong),
   },
   { ten: 'Telegram bot token', re: /\b\d{8,10}:AA[A-Za-z0-9_-]{30,}\b/ },
-  { ten: 'Khoá kiểu OpenAI/Anthropic', re: /\b(sk|sk-ant)-[A-Za-z0-9_-]{20,}/ },
+  { ten: 'OpenAI/Anthropic-style key', re: /\b(sk|sk-ant)-[A-Za-z0-9_-]{20,}/ },
   { ten: 'GitHub token', re: /\bgh[pousr]_[A-Za-z0-9]{30,}/ },
   { ten: 'AWS access key id', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { ten: 'Google API key', re: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
-  { ten: 'Google/Stitch API key (dạng AQ.)', re: /\bAQ\.[A-Za-z0-9_-]{30,}\b/ },
-  { ten: 'Khối private key', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
+  { ten: 'Google/Stitch API key (AQ. format)', re: /\bAQ\.[A-Za-z0-9_-]{30,}\b/ },
+  { ten: 'Private key block', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   {
-    ten: 'Fallback chuỗi cứng cho biến bí mật',
+    ten: 'Hardcoded string fallback for a secret',
     re: new RegExp(`process\\.env\\.[A-Za-z_]*${TEN_BI_MAT}[A-Za-z_]*\\s*\\|\\|\\s*['"\`]`, 'i'),
   },
   {
-    ten: 'Fallback là hằng cho biến bí mật',
+    ten: 'Constant fallback for a secret',
     re: new RegExp(`process\\.env\\.[A-Za-z_]*${TEN_BI_MAT}[A-Za-z_]*\\s*\\|\\|\\s*[A-Za-z_$][A-Za-z0-9_$.]*`, 'i'),
   },
   {
-    ten: 'Hằng bí mật khai báo cứng',
+    ten: 'Hardcoded secret constant',
     re: new RegExp(`\\b(const|let|var)\\s+[A-Za-z_$][A-Za-z0-9_$]*${TEN_BI_MAT}[A-Za-z0-9_$]*\\s*=\\s*['"\`][^'"\`]{12,}['"\`]`, 'i'),
   },
 ];

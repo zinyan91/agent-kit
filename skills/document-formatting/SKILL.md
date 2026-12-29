@@ -1,18 +1,20 @@
 ---
 name: document-formatting
 description: >-
-  Chỉ dùng trong repo CustomerManager khi tạo hoặc chỉnh sửa mẫu HTML in A4, bản in PDF, bảng kê
-  hoặc định dạng số kế toán Excel theo Nghị định 30/2020/NĐ-CP và Thông tư 133/2016/TT-BTC. Không
-  dùng ở các repo khác (như pdf-toolkit, felix-office) hoặc khi đang viết spec/plan.
+  Use ONLY when creating or editing CustomerManager A4 HTML templates, PDF printouts,
+  itemized statements or Excel accounting formats under Nghị định 30/2020/NĐ-CP and Thông tư 133/2016/TT-BTC.
+  Do NOT use outside CustomerManager, for specs, plans, interest calculations, KPI reconciliation or file conversion alone.
 ---
 
-# Định dạng văn bản, bảng biểu và xuất bản in (CustomerManager)
+# CustomerManager print and accounting formats
 
-Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫu CSS in ấn và cấu trúc bảng biểu chuẩn của hệ thống CustomerManager.
+Preserve approved figures and formulas. Check page breaks, table headers, negative numbers, zeros
+and blanks in the rendered output. Choose one tool for the target format. Reuse the existing
+export for layout review.
 
 ---
 
-## 1. Mẫu HTML/CSS chuẩn bản in A4 dọc
+## 1. Portrait A4 HTML/CSS template
 
 ```html
 <!DOCTYPE html>
@@ -46,7 +48,7 @@ Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫ
       line-height: 1.25;
       background: #fff;
     }
-    /* Header thông tin hai bên */
+    /* Two-column header */
     .header-grid {
       display: flex;
       justify-content: space-between;
@@ -64,7 +66,7 @@ Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫ
       line-height: 1.35;
       width: 42%;
     }
-    /* Tiêu đề văn bản */
+    /* Document title */
     .doc-title {
       text-align: center;
       margin: 10px 0 14px 0;
@@ -80,7 +82,7 @@ Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫ
       font-style: italic;
       margin-top: 3px;
     }
-    /* Bảng chuẩn */
+    /* Data table */
     table.data-table {
       width: 100%;
       border-collapse: collapse;
@@ -97,7 +99,7 @@ Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫ
       font-weight: bold;
       text-align: center;
     }
-    /* Khối ký tên chống ngắt trang */
+    /* Keep signatures together */
     .sig-container {
       margin-top: 20px;
       page-break-inside: avoid;
@@ -131,9 +133,9 @@ Skill này cung cấp tiêu chuẩn kỹ thuật, công thức phân trang, mẫ
 
 ---
 
-## 2. Quy tắc bảng tính: dòng TỔNG CỘNG
+## 2. Table totals (TỔNG CỘNG)
 
-Luôn render dòng tổng cộng bên trong thẻ `<tfoot>` hoặc là hàng `<tr>` cuối cùng của `<tbody>`:
+Place the total in `<tfoot>` or the final `<tr>` of `<tbody>`.
 
 ```html
 <tr style="font-weight: bold; background: #e2e8f0;">
@@ -144,23 +146,23 @@ Luôn render dòng tổng cộng bên trong thẻ `<tfoot>` hoặc là hàng `<t
 </tr>
 ```
 
-- Không dùng div nổi hoặc bảng rời để hiển thị dòng Tổng cộng.
-- Cột số tiền phải thẳng hàng dọc 100% với cột số tiền của bảng.
+- Avoid floating divs and separate tables for the total.
+- Align the total exactly with the amount column above.
 
 ---
 
-## 3. Thuật toán phân trang chống trang trắng
+## 3. Pagination without blank pages
 
-Khi một danh sách có nhiều trang (như Bảng kê vật dụng, Bảng kê mua bán):
-- Trang 1 (có tiêu đề và thông tin): Sức chứa tối đa thường là `28 - 32` dòng.
-- Các trang sau (không có tiêu đề): Sức chứa `38 - 44` dòng.
-- Khi chia cột (ví dụ bảng kê 2 cột song song trên 1 trang):
-  - Mỗi cột chứa `26 - 30` dòng.
-  - Phải kiểm tra dòng cuối: nếu số dòng còn lại ít hơn 5 dòng, nên gom dòng vào các trang trước thay vì tạo thêm 1 trang mới chỉ chứa chữ ký.
+For multi-page lists such as Bảng kê vật dụng or Bảng kê mua bán, estimate capacity as follows.
+- First page with heading and details usually fits 28–32 rows.
+- Subsequent pages fit 38–44 rows.
+- For parallel columns on one page,
+  - Allow 26–30 rows per column.
+  - If fewer than five rows remain, try fitting them on earlier pages to avoid a signature-only page.
 
 ---
 
-## 4. Định dạng số chuẩn kế toán
+## 4. Accounting number formats
 
 ```typescript
 export function formatAccountingVnd(val: number): string {
@@ -171,4 +173,4 @@ export function formatAccountingVnd(val: number): string {
 ```
 
 - Excel `numFmt`: `'#,##0;(#,##0);"-"'`
-- Trình duyệt HTML: Sử dụng `font-variant-numeric: tabular-nums;` trên các cột số tiền để các chữ số có cùng bề ngang và thẳng hàng dọc tuyệt đối.
+- In HTML, apply `font-variant-numeric: tabular-nums;` to amount columns for equal digit widths and vertical alignment.

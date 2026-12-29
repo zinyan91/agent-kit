@@ -1,4 +1,4 @@
-﻿---
+---
 name: codex-with-chatgpt
 description: >-
   Use ONLY when the user explicitly asks for "Codex with ChatGPT" / "使用 Codex with ChatGPT" /

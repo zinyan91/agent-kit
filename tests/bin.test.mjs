@@ -28,7 +28,7 @@ before(() => {
 });
 after(() => fs.rmSync(goc, { recursive: true, force: true }));
 
-test('máy mới: clone về ~/.agent-kit rồi chạy install với đối số được chuyển tiếp', () => {
+test('Clone into ~/.agent-kit and forward installer arguments', () => {
   const nha = path.join(goc, 'nha-moi');
   fs.mkdirSync(nha);
   const kq = chayBin(nha, '--chi-chung');
@@ -37,7 +37,7 @@ test('máy mới: clone về ~/.agent-kit rồi chạy install với đối số
   assert.deepEqual(daChay(nha), ['--chi-chung']);
 });
 
-test('chạy lại: kéo commit mới về bản clone', () => {
+test('Pull new commits on subsequent runs', () => {
   const nha = path.join(goc, 'nha-moi');
   fs.writeFileSync(path.join(nguon, 'moi.txt'), 'x');
   git(nguon, 'add', '.');
@@ -48,7 +48,7 @@ test('chạy lại: kéo commit mới về bản clone', () => {
   assert.deepEqual(daChay(nha), []);
 });
 
-test('máy nguồn (~/.agent-kit là junction): không động vào git, vẫn chạy install', () => {
+test('Run the installer without updating Git on source machines', () => {
   const nha = path.join(goc, 'nha-nguon');
   fs.mkdirSync(nha);
   fs.symlinkSync(nguon, path.join(nha, '.agent-kit'), 'junction');

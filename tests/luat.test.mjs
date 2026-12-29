@@ -8,19 +8,19 @@ import { bocFrontmatter, ghepLuat, demDong, docLuatChoMay } from '../plugin/hook
 const THU_MUC_LUAT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules');
 const NGAN_SACH_LUAT = 200;
 
-test('bóc frontmatter đầu tệp', () => {
+test('Strip leading frontmatter', () => {
   assert.equal(bocFrontmatter('---\ntrigger: always_on\n---\n\n# Tiêu đề\nnội dung\n'), '# Tiêu đề\nnội dung');
 });
 
-test('không có frontmatter thì giữ nguyên (chỉ cắt khoảng trắng hai đầu)', () => {
+test('Trim only surrounding whitespace without frontmatter', () => {
   assert.equal(bocFrontmatter('# A\n\n'), '# A');
 });
 
-test('không bóc dấu --- nằm giữa tệp', () => {
+test('Keep separators inside the document', () => {
   assert.equal(bocFrontmatter('# A\n---\nB'), '# A\n---\nB');
 });
 
-test('ghép theo thứ tự tên tệp, cách nhau một dòng trống', () => {
+test('Join rules in filename order with one blank line', () => {
   const kq = ghepLuat([
     { ten: '20-b.md', noiDung: '---\nx: 1\n---\n# B' },
     { ten: '00-a.md', noiDung: '# A' },
@@ -28,11 +28,11 @@ test('ghép theo thứ tự tên tệp, cách nhau một dòng trống', () => {
   assert.equal(kq, '# A\n\n# B');
 });
 
-test('đếm dòng không tính frontmatter', () => {
+test('Exclude frontmatter from line counts', () => {
   assert.equal(demDong('---\ntrigger: always_on\n---\n# A\nb\n'), 2);
 });
 
-test('luật cho một máy: luật chung cộng đúng tệp của máy đó', async () => {
+test('Load shared rules and only the matching host file', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
@@ -50,7 +50,7 @@ test('luật cho một máy: luật chung cộng đúng tệp của máy đó', 
   }
 });
 
-test('mọi tệp luật trong rules/ đều có frontmatter trigger: always_on', () => {
+test('Require always_on frontmatter in all rules', () => {
   const tepChung = fs.readdirSync(THU_MUC_LUAT).filter((t) => t.endsWith('.md')).map((t) => path.join(THU_MUC_LUAT, t));
   const thuMucMay = path.join(THU_MUC_LUAT, 'may');
   const tepMay = fs.existsSync(thuMucMay)
@@ -58,41 +58,64 @@ test('mọi tệp luật trong rules/ đều có frontmatter trigger: always_on'
     : [];
   for (const tep of [...tepChung, ...tepMay]) {
     const noiDung = fs.readFileSync(tep, 'utf8').replace(/\r\n/g, '\n');
-    assert.match(noiDung, /^---\n[\s\S]*?^trigger:\s*always_on\s*$/m, `${tep} thiếu trigger: always_on`);
+    assert.match(noiDung, /^---\n[\s\S]*?^trigger:\s*always_on\s*$/m, `${tep} missing trigger: always_on`);
   }
 });
 
-test('tổng số dòng luật của máy JINGYUE và máy mặc định đều ≤ 200 dòng', () => {
+test('Keep JINGYUE and default rules within 200 lines', () => {
   for (const may of ['JINGYUE', 'MAY_MAC_DINH']) {
     const tong = docLuatChoMay(THU_MUC_LUAT, may).reduce((s, t) => s + demDong(t.noiDung), 0);
     assert.ok(tong <= NGAN_SACH_LUAT, `máy ${may}: ${tong} dòng > ${NGAN_SACH_LUAT}`);
   }
 });
 
-test('luật chung nêu rõ thứ tự ưu tiên 4 tầng, phân pha skill và miễn writing cho spec/plan', () => {
+test('Define four priority levels, skill phases and writing exemptions for specs and plans', () => {
   const s = fs.readFileSync(path.join(THU_MUC_LUAT, '00-cach-lam-viec.md'), 'utf8');
-  assert.match(s, /ưu tiên.*người dùng.*repo.*agent-kit.*skill/i);
+  assert.match(s, /priority.*user.*repo.*agent-kit.*skill/i);
   assert.match(s, /brainstorming[\s\S]*writing-plans/);
+  assert.match(s, /Before writing or changing code, always use superpowers:writing-plans/);
+  assert.match(s, /Immediately after each code addition or edit, update progress in the same Markdown plan/);
   assert.match(s, /verification-before-completion/);
   assert.match(s, /docs\/specs\/.*docs\/plans\//);
 });
 
-test('luật giao diện phân vai rõ giữa ui-design và ui-ux-pro-max', () => {
-  const s = fs.readFileSync(path.join(THU_MUC_LUAT, '30-giao-dien.md'), 'utf8');
-  assert.match(s, /ui-design/);
-  assert.match(s, /ui-ux-pro-max/);
+test('Keep shared rules concise and preserve handoff order', () => {
+  const s = ghepLuat(docLuatChoMay(THU_MUC_LUAT, 'MAY_MAC_DINH'));
+  assert.ok(Buffer.byteLength(s) <= 4096);
+  assert.match(s, /what next.*source chat.*item numbers/);
+  assert.match(s, /Hand off.*ordered list.*status.*next item/);
 });
 
-test('luật dọn dẹp chốt đường dẫn docs/specs/ và docs/plans/ thắng docs/superpowers/', () => {
+test('Match skills to layers and output formats', () => {
+  const s = ghepLuat(docLuatChoMay(THU_MUC_LUAT, 'MAY_MAC_DINH'));
+  for (const mau of [/Node\.js: nodejs/, /SQL\/RLS: postgres/, /Supabase SDK\/Auth: supabase/, /by target format/]) {
+    assert.match(s, mau);
+  }
+});
+
+test('Use the embedded UI catalog', () => {
+  const s = fs.readFileSync(path.join(THU_MUC_LUAT, '30-giao-dien.md'), 'utf8');
+  assert.match(s, /ui-design/);
+  assert.match(s, /ui-ux-pro-max inside ui-design/);
+});
+
+test('Prefer docs/specs/ and docs/plans/ over docs/superpowers/', () => {
   const s = fs.readFileSync(path.join(THU_MUC_LUAT, '40-cay-thu-muc-va-don-dep.md'), 'utf8');
   assert.match(s, /docs\/specs\//);
   assert.match(s, /docs\/plans\//);
   assert.match(s, /docs\/superpowers\//);
 });
 
-test('luật máy JINGYUE nhắc chạy install.mjs cho cả Codex và Antigravity, và hướng dẫn executing-plans khi Claude nạp nhiều MCP', () => {
+test('Document JINGYUE rule refresh and executing-plans for multiple MCP servers', () => {
   const s = fs.readFileSync(path.join(THU_MUC_LUAT, 'may', 'JINGYUE.md'), 'utf8');
   assert.match(s, /Codex.*Antigravity/i);
   assert.match(s, /executing-plans/);
   assert.match(s, /subagent-driven-development/);
+});
+
+test('Shared rules retain the exact localized error and keep instructions in English', () => {
+  const rules = ghepLuat(docLuatChoMay(THU_MUC_LUAT, 'JINGYUE'));
+  const exactError = 'Chưa cấu hình biến môi trường X';
+  assert.ok(rules.includes(exactError));
+  assert.doesNotMatch(rules.replace(exactError, ''), /[ạ-ỹđĐ]/iu);
 });

@@ -18,10 +18,10 @@ if (thay.length) {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          `CHẶN SQL HUỶ DỮ LIỆU: ${thay.join(', ')}.\n\n` +
-          'Database là dữ liệu production; migration phải không phá huỷ. Nếu thật sự cần huỷ: ' +
-          '(1) tạo nhánh backup, (2) sao lưu bằng CREATE TABLE <ten>_backup_YYYYMMDD AS SELECT * FROM <ten>, ' +
-          '(3) xin xác nhận người dùng, (4) người dùng tự chạy trong Supabase SQL Editor. Hook này cố ý không có cờ bỏ qua.',
+          `DESTRUCTIVE SQL BLOCKED: ${thay.join(', ')}.\n\n` +
+          'Preserve production data in migrations. If deletion is essential: ' +
+          '(1) create a backup branch, (2) back up using CREATE TABLE <table>_backup_YYYYMMDD AS SELECT * FROM <table>, ' +
+          '(3) obtain user confirmation, (4) have the user run it in Supabase SQL Editor. This hook has no override.',
       },
     }),
   );

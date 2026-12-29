@@ -13,18 +13,18 @@ before(async () => {
 });
 after(() => fs.rmSync(nha, { recursive: true, force: true }));
 
-test('chưa có tệp trạng thái thì trả mặc định', () => {
+test('Return defaults for missing state', () => {
   assert.deepEqual(tt.docTrangThai(), { chiChung: true, lanKiemCuoi: null, ketQuaCuoi: null });
 });
 
-test('ghi một phần giữ các trường khác', () => {
+test('Preserve other fields on partial updates', () => {
   tt.ghiTrangThai({ chiChung: true });
   tt.ghiTrangThai({ lanKiemCuoi: '2026-10-24T00:00:00.000Z' });
   assert.deepEqual(tt.docTrangThai(), { chiChung: true, lanKiemCuoi: '2026-10-24T00:00:00.000Z', ketQuaCuoi: null });
   assert.equal(tt.tepTrangThai(), path.join(nha, '.agent-kit-may.json'));
 });
 
-test('tệp hỏng thì coi như chưa có, không ném lỗi', () => {
+test('Treat invalid state as missing', () => {
   fs.writeFileSync(path.join(nha, '.agent-kit-may.json'), '{hong');
   assert.deepEqual(tt.docTrangThai(), { chiChung: true, lanKiemCuoi: null, ketQuaCuoi: null });
 });
